@@ -69,6 +69,7 @@ export async function getDb(): Promise<Db> {
       let db: Db;
       if (url) db = await makePg(url);
       else {
+        if (process.env.VERCEL) throw new Error("DATABASE_URL is not set. Add it in Vercel > Settings > Environment Variables, then redeploy.");
         const dir = process.env.PGLITE_DIR ?? path.resolve(root, ".data", "pg");
         if (dir !== "memory://") mkdirSync(dir, { recursive: true });
         db = await makePglite(dir === "memory://" ? undefined : dir);
