@@ -35,7 +35,7 @@ function Inner() {
           <div className="card p-4 mb-4 flex flex-wrap items-end gap-3">
             <div><label className="lbl" htmlFor="f">From</label><input id="f" className="field !w-auto" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></div>
             <div><label className="lbl" htmlFor="t">To</label><input id="t" className="field !w-auto" type="date" value={to} min={from} max={todayIst()} onChange={(e) => setTo(e.target.value)} /></div>
-            <div className="flex gap-1">{[["Today", 0, 0], ["Yesterday", 1, 1], ["7 days", 6, 0], ["30 days", 29, 0]].map(([l, a, b]) => <button key={l as string} className="btn !py-1.5" onClick={() => { setFrom(daysAgo(a as number)); setTo(daysAgo(b as number)); }}>{l}</button>)}</div>
+            <div className="flex flex-wrap gap-1">{[["Today", 0, 0], ["Yesterday", 1, 1], ["7 days", 6, 0], ["30 days", 29, 0]].map(([l, a, b]) => <button key={l as string} className="btn !py-1.5" onClick={() => { setFrom(daysAgo(a as number)); setTo(daysAgo(b as number)); }}>{l}</button>)}</div>
             <div><label className="lbl" htmlFor="s">Branches</label><select id="s" className="field !w-auto" value={scope} onChange={(e) => setScope(e.target.value as any)}><option value="all">All I can access ({me.branches.length})</option><option value="mine">Selected branch only</option></select></div>
             <div><label className="lbl" htmlFor="c">Channel</label><select id="c" className="field !w-auto" value={channel} onChange={(e) => setChannel(e.target.value)}><option value="">All</option>{["dine_in", "takeaway", "own_delivery", "swiggy", "zomato", "advance"].map((c) => <option key={c} value={c}>{c.replace(/_/g, " ")}</option>)}</select></div>
           </div>

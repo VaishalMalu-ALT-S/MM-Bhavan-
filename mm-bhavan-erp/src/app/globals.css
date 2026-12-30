@@ -216,3 +216,13 @@ body { background: #fff; }
 
 /* Kitchen tickets on the light screen */
 .chit { background: #fff !important; border: 1px solid var(--line); box-shadow: 0 6px 14px -10px rgba(21,33,28,.35) !important; clip-path: none !important; border-radius: 14px; }
+
+/* Responsive safety: nothing may push the page wider than the screen (phone, tablet, laptop). */
+html, body { max-width: 100%; overflow-x: hidden; }
+img, video, svg { max-width: 100%; }
+.field, select.field, textarea.field { max-width: 100%; }
+main, .card { min-width: 0; }
+@media (max-width: 640px) {
+  .dlg, [role="dialog"] { max-width: calc(100vw - 16px); }
+  .t-display { font-size: 28px; } .t-h1 { font-size: 24px; }
+}

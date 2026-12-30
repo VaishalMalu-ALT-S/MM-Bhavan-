@@ -45,7 +45,7 @@ export default function Floor() {
   const act = (fn: () => Promise<any>, ok: string) => run(async () => { await fn(); await reload(); setSel(null); }, ok);
   return (
     <>
-      <PageHeader title="Floor and Tables" sub="Live status of every table. Tap a table for its actions." actions={can("floor", "E") && <div className="flex gap-2">{can("floor", "A") && !edit && <button className="btn" onClick={() => setEdit(true)}><LayoutGrid size={15} />Edit layout</button>}{can("floor", "A") && !edit && <button className="btn" onClick={() => setRulesOpen(true)} aria-label="Seating rules"><Settings2 size={15} />Rules</button>}<button className="btn" onClick={() => setBook({})}><CalendarPlus size={15} />New booking</button><button className="btn btn-primary" onClick={() => setSeatOpen(true)}><UserPlus size={15} />Seat a party</button></div>} />
+      <PageHeader title="Floor and Tables" sub="Live status of every table. Tap a table for its actions." actions={can("floor", "E") && <div className="flex flex-wrap gap-2">{can("floor", "A") && !edit && <button className="btn" onClick={() => setEdit(true)}><LayoutGrid size={15} />Edit layout</button>}{can("floor", "A") && !edit && <button className="btn" onClick={() => setRulesOpen(true)} aria-label="Seating rules"><Settings2 size={15} />Rules</button>}<button className="btn" onClick={() => setBook({})}><CalendarPlus size={15} />New booking</button><button className="btn btn-primary" onClick={() => setSeatOpen(true)}><UserPlus size={15} />Seat a party</button></div>} />
       <Seg value={tab} onChange={setTab} options={[{ id: "map", label: "Tables" }, { id: "res", label: "Reservations" }, { id: "wait", label: "Waiting list", count: waitl.data?.stats.waiting || undefined }]} />
       {tab === "wait" && <WaitingList branchId={branchId!} data={waitl.data} reload={() => { waitl.reload(); reload(); }} guests={waitGuests} canEdit={can("floor", "E")} />}
       {tab === "map" && <>
@@ -58,7 +58,7 @@ export default function Floor() {
       </>}
       {tab === "res" && (res.loading ? <Loading /> : <><Timeline tables={data.tables} rows={res.data ?? []} /><DataTable rows={res.data ?? []} empty="No upcoming reservations." cols={[
         { key: "name", label: "Guest" }, { key: "phone", label: "Phone" }, { key: "guests", label: "Guests", right: true }, { key: "at", label: "When", render: (r: any) => dt(r.at) }, { key: "table", label: "Table", render: (r: any) => r.table_name ?? "Not assigned" }, { key: "status", label: "Status", render: (r: any) => <Status v={r.status} /> },
-        { key: "x", label: "", render: (r: any) => can("floor", "E") ? <div className="flex gap-2 justify-end">
+        { key: "x", label: "", render: (r: any) => can("floor", "E") ? <div className="flex flex-wrap gap-2 justify-end">
           {(r.status === "held" || r.status === "no_show") && <button className="btn btn-primary !py-1" onClick={() => act(() => rpc("floor.seat", { branchId, reservationId: r.id }).then(() => { res.reload(); }), `${r.name} seated`)}>Seat now</button>}
           <button className="btn !py-1" onClick={() => act(() => rpc("floor.cancelReservation", { id: r.id }).then(res.reload), "Booking cancelled")}>Cancel</button></div> : null }]} /></>)}
 

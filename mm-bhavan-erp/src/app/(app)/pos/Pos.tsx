@@ -156,7 +156,7 @@ export default function Pos() {
   const cartLines = lines.map((l) => ({ ...l, it: byId.get(l.itemId), vs: variantsOf(l.itemId).filter((v) => l.variantIds.includes(v.id)) }));
 
   return (
-    <div className="grid gap-4 min-[820px]:grid-cols-[minmax(0,1fr)_320px] min-[1280px]:grid-cols-[minmax(0,1fr)_380px] items-start">
+    <div className="grid gap-4 grid-cols-[minmax(0,1fr)] min-[820px]:grid-cols-[minmax(0,1fr)_320px] min-[1280px]:grid-cols-[minmax(0,1fr)_380px] items-start">
       <div>
         {noShift && <div className="rounded-2xl px-4 py-3 mb-3 flex items-center gap-3 text-[13px] font-semibold" style={{ background: "var(--warning-soft)", color: "var(--warning)" }}><TriangleAlert size={16} />No shift is open on {counter.name}. Billing is blocked until a shift is open.<Link className="btn btn-primary !py-1.5 ml-auto" href="/shift">Open shift</Link></div>}
         {!online && <div className="rounded-2xl px-4 py-3 mb-3 text-[13px] font-semibold" style={{ background: "var(--danger-soft)", color: "var(--danger)" }}>You are offline. Bills continue with numbers reserved for this counter and sync when the connection returns.</div>}
