@@ -204,3 +204,12 @@ body { background: #fff; }
 .nav-item[aria-current="page"] .nav-ico { background: var(--primary); color: #fff; }
 .nav-item:not([aria-current="page"]):hover .nav-ico { background: #F1F4F2; }
 @media (min-width:1100px) { .kiosk-full { padding-left: 0; } }
+
+/* Slim (icons only) sidebar on wide screens */
+@media (min-width:1100px) {
+  .side[data-slim] { width: 76px; padding-left: 10px; padding-right: 10px; }
+  .side[data-slim] .side-text, .side[data-slim] select, .side[data-slim] .nav-group { display: none; }
+  .side[data-slim] .nav-item { justify-content: center; padding: 6px; }
+  .side[data-slim] > div:first-child { justify-content: center; padding-left: 0; padding-right: 0; }
+}
+.side { transition: width .18s ease, transform .2s; }

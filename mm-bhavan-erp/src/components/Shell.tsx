@@ -2,7 +2,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, LogOut, WifiOff, RefreshCw, Menu as MenuIcon } from "lucide-react";
+import { Bell, LogOut, WifiOff, RefreshCw, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { NAV } from "@/lib/nav";
 import { FigmaIcon } from "@/components/FigmaIcon";
@@ -48,32 +48,34 @@ function Frame({ children }: { children: React.ReactNode }) {
   const initials = me.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const role = me.roles.map((r) => r.name).join(", ");
   async function signOut() { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); }
-  const [wide, setWide] = useState(false);
+  const [wide, setWide] = useState(false); const [slim, setSlim] = useState(false);
+  useEffect(() => { setSlim(localStorage.getItem("nav_slim") === "1"); }, []);
+  const toggleNav = () => { if (wide) { const v = !slim; setSlim(v); localStorage.setItem("nav_slim", v ? "1" : "0"); } else setNavOpen(true); };
   useEffect(() => { const m = window.matchMedia("(min-width:1100px)"); const f = () => setWide(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const kiosk = path.startsWith("/kitchen");
   const TOP = ["/dashboard", "/pos", "/floor", "/orders", "/kitchen", "/delivery", "/inventory", "/reports"];
   const tabs = TOP.map((h) => items.find((n) => n.href === h)).filter(Boolean) as typeof items;
   const isOn = (h: string) => path === h || path.startsWith(h + "/");
   return (
-    <div className="min-h-screen bg-white min-[1100px]:pl-[260px]">
+    <div className={`min-h-screen bg-white ${slim ? "min-[1100px]:pl-[76px]" : "min-[1100px]:pl-[260px]"}`}>
       {navOpen && <div className="fixed inset-0 z-30 bg-black/35 min-[1100px]:hidden" onClick={() => setNavOpen(false)} aria-hidden="true" />}
-      <aside className={`side fixed inset-y-0 left-0 z-40 w-[260px] bg-white border-r border-line px-3 py-4 overflow-y-auto no-print transition-transform min-[1100px]:translate-x-0 ${navOpen ? "" : "-translate-x-full"}`} aria-label="Main">
+      <aside data-slim={slim ? "1" : undefined} className={`side fixed inset-y-0 left-0 z-40 w-[260px] bg-white border-r border-line px-3 py-4 overflow-y-auto no-print transition-transform min-[1100px]:translate-x-0 ${navOpen ? "" : "-translate-x-full"}`} aria-label="Main">
         <div className="flex items-center gap-3 px-2 pb-4">
-          <Image src={brand?.logo_url || "/brand/logo.png"} alt="" width={40} height={40} className="object-contain" />
-          <div className="leading-tight"><div className="font-bold text-[15px]">{brand?.app_name ?? "Restaurant"}</div><div className="text-[12px] text-ink3">{role}</div></div>
+          <Image src={slim && wide ? "/brand/mark.png" : brand?.logo_url || "/brand/logo.png"} alt="" width={40} height={40} className="object-contain" />
+          <div className="leading-tight side-text"><div className="font-bold text-[15px]">{brand?.app_name ?? "Restaurant"}</div><div className="text-[12px] text-ink3">{role}</div></div>
           {me.branches.length > 1 && <select aria-label="Branch" className="field !w-auto !py-1 !text-[12px] min-[1600px]:hidden" value={branchId} onChange={(e) => setBranchId(e.target.value)}>{me.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
           <span className="ml-auto min-[1100px]:hidden"><button className="btn !p-2" aria-label="Close menu" onClick={() => setNavOpen(false)}>x</button></span>
         </div>
         {items.map((n, i) => (
           <div key={n.href}>
-            {n.group && items[i - 1]?.group !== n.group && <div className="nav-group !text-ink3">{tr("group_" + n.group, lang)}</div>}
-            <Link href={n.href} className="nav-item !text-ink2 hover:!bg-[#F1F4F2]" aria-current={isOn(n.href) ? "page" : undefined} tabIndex={navOpen || wide ? 0 : -1}><span className="nav-ico">{typeof n.icon === "string" ? <FigmaIcon name={n.icon} /> : <n.icon size={17} strokeWidth={1.8} />}</span><span className="ta">{tr(n.key, lang)}</span></Link>
+            {n.group && items[i - 1]?.group !== n.group && <div className="nav-group side-text !text-ink3">{tr("group_" + n.group, lang)}</div>}
+            <Link href={n.href} title={slim && wide ? tr(n.key, lang) : undefined} className="nav-item !text-ink2 hover:!bg-[#F1F4F2]" aria-current={isOn(n.href) ? "page" : undefined} tabIndex={navOpen || wide ? 0 : -1}><span className="nav-ico">{typeof n.icon === "string" ? <FigmaIcon name={n.icon} /> : <n.icon size={17} strokeWidth={1.8} />}</span><span className="ta side-text">{tr(n.key, lang)}</span></Link>
           </div>
         ))}
       </aside>
       <header className="sticky top-0 z-20 bg-white border-b border-line no-print">
         <div className="flex items-center gap-2 px-3 h-[60px]">
-          <span className="min-[1100px]:hidden"><button className="btn !p-2 !border-0 !shadow-none" aria-label="Open menu" onClick={() => setNavOpen(true)}><MenuIcon size={20} /></button></span>
+          <button className="btn !p-2 !border-0 !shadow-none" aria-label={wide ? (slim ? "Open the side menu" : "Close the side menu") : "Open menu"} aria-expanded={wide ? !slim : navOpen} title={wide ? (slim ? "Open the side menu" : "Close the side menu") : "Menu"} onClick={toggleNav}>{wide ? (slim ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />) : <MenuIcon size={20} />}</button>
           <Link href={tabs[0]?.href ?? "/"} className="flex items-center gap-2 mr-3 shrink-0 min-[1100px]:hidden"><Image src={brand?.logo_url || "/brand/logo.png"} alt="" width={34} height={34} className="object-contain" /><span className="font-display font-bold text-[18px] max-[560px]:hidden" style={{ color: "var(--primary)" }}>{brand?.app_name ?? "Restaurant"}</span></Link>
           <nav className="flex items-stretch h-[60px] overflow-x-auto flex-1 min-w-0 max-[640px]:hidden min-[1100px]:hidden" aria-label="Sections">
             {tabs.map((n) => <Link key={n.href} href={n.href} className="topnav" aria-current={isOn(n.href) ? "page" : undefined}>{tr(n.key, lang).toUpperCase()}</Link>)}
