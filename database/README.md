@@ -39,3 +39,4 @@ Bills, refunds, credit notes, payments and audit rows are kept 8 years. Customer
 `005_waitlist.sql` adds the walk-in waiting list. Run it after `004_layout.sql`.
 `006_notify.sql` adds guest messages (`notifications`) and the per-branch message setting. Run it after `005_waitlist.sql`.
 `007_crud.sql` lets a wrong expense be voided with a reason instead of erased. Run it after `006_notify.sql`.
+`008_kds.sql` adds who-took-a-ticket and call tracking for the kitchen screen. Run it after `007_crud.sql`.

@@ -12,6 +12,7 @@ export const TEMPLATES: Record<string, (v: Record<string, any>) => string> = {
   wait_joined: (v) => `${v.restaurant}: Hi ${v.name}, you are on the waiting list. Token #${v.no}, ${v.guests} guest${v.guests === 1 ? "" : "s"}.${v.wait ? ` Estimated wait about ${v.wait} min.` : " A table is ready now."}`,
   wait_called: (v) => `${v.restaurant}: ${v.name}, your table is ready. Token #${v.no}. Please come to the counter within ${v.hold} minutes, we are holding it for you.`,
   wait_released: (v) => `${v.restaurant}: ${v.name}, we could not hold your table any longer. Token #${v.no} has been released. You are welcome to join the waiting list again.`,
+  order_ready: (v) => `${v.restaurant}: ${v.name}, your order ${v.token ? "(token #" + v.token + ") " : ""}is ready. Please collect it at the counter.`,
   booking_ok: (v) => `${v.restaurant}: Booking confirmed for ${v.name}, ${v.guests} guest${v.guests === 1 ? "" : "s"}, ${v.when}. Table ${v.tables}. We keep it for ${v.grace} minutes after the time.`,
   booking_cancelled: (v) => `${v.restaurant}: Your booking for ${v.when} has been cancelled. We hope to see you soon.`,
 };

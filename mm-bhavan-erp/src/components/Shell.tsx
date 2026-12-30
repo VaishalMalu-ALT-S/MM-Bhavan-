@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NAV } from "@/lib/nav";
 import { FigmaIcon } from "@/components/FigmaIcon";
 import { AppProvider, useApp, type Me, Loading } from "@/components/kit";
-import { rpc } from "@/lib/api";
+import { rpc, useEvents } from "@/lib/api";
 import { flush, queueCount } from "@/lib/offline";
 import { LANGS, t as tr, type Lang } from "@/lib/i18n";
 
@@ -52,6 +52,11 @@ function Frame({ children }: { children: React.ReactNode }) {
   useEffect(() => { setSlim(localStorage.getItem("nav_slim") === "1"); }, []);
   const toggleNav = () => { if (wide) { const v = !slim; setSlim(v); localStorage.setItem("nav_slim", v ? "1" : "0"); } else setNavOpen(true); };
   useEffect(() => { const m = window.matchMedia("(min-width:1100px)"); const f = () => setWide(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  useEvents(["kot"], (_t: string, d: any) => {      // the kitchen finished or called an order: tell the floor and the counter
+    if (!(d?.ready || d?.call) || !(can("floor") || can("pos")) || path.startsWith("/kitchen")) return;
+    toast(d.call ? `Kitchen is calling: ${d.label} is ready` : `${d.label} is ready in the kitchen`);
+    try { const c = new AudioContext(); const o = c.createOscillator(); const g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 660; g.gain.setValueAtTime(0.12, c.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.45); o.start(); o.stop(c.currentTime + 0.5); } catch { /* no sound allowed yet */ }
+  });
   const kiosk = path.startsWith("/kitchen");
   const TOP = ["/dashboard", "/pos", "/floor", "/orders", "/kitchen", "/delivery", "/inventory", "/reports"];
   const tabs = TOP.map((h) => items.find((n) => n.href === h)).filter(Boolean) as typeof items;

@@ -4,6 +4,7 @@ import { audit, require as perm, assertBranch, type Session } from "../core.ts";
 import { ticketColour, financialYear } from "../../lib/billing.ts";
 import { publish } from "../bus.ts";
 import { q1, need, bad, conflict, notFound, loadTenant, loadBranch, AppError } from "./common.ts";
+import * as msg from "./notify.ts";
 import { sweep, annotate, resForBranch } from "./seating.ts";
 import { saveOrder, sendKot, generateBill, payOrder, bump, event, type OrderIn, type PayIn } from "./orders.ts";
 
@@ -58,8 +59,12 @@ const STATION_OK = ["dosa", "meals", "beverages", "sweets"];
 export async function kdsTickets(db: Db, s: Session, branchId: string, station: string) {
   perm(s, "kds", "V", branchId);
   need(STATION_OK.includes(station), "Unknown station", "bad_station");
-  const kots = await db.query(`select k.*, o.token_no, o.channel, o.table_id, t.name table_name, o.notes order_notes from kots k join orders o on o.id=k.order_id left join dining_tables t on t.id=o.table_id
-     where k.branch_id=$1 and k.station=$2 and k.status in ('new','started') and o.status not in ('cancelled') order by k.rush desc, k.created_at`, [branchId, station]);
+  // Live tickets, plus tickets of orders cancelled while cooking until the cook acknowledges (BR-KDS-02: stop cooking).
+  const kots = await db.query(`select k.*, o.token_no, o.channel, o.table_id, o.status order_status, t.name table_name, o.notes order_notes, u.name taken_name,
+       exists (select 1 from kots e where e.order_id=k.order_id and e.created_at < k.created_at) follow_up
+     from kots k join orders o on o.id=k.order_id left join dining_tables t on t.id=o.table_id left join users u on u.id=k.taken_by
+     where k.branch_id=$1 and k.station=$2 and ((k.status in ('new','started') and o.status<>'cancelled') or (o.status='cancelled' and k.status in ('new','started') and not k.ack_cancel))
+     order by (o.status='cancelled') desc, k.rush desc, k.created_at`, [branchId, station]);
   const items = kots.length ? await db.query("select * from order_items where kot_id = any($1::uuid[]) order by name", [kots.map((k) => k.id)]) : [];
   const now = Date.now();
   return kots.map((k) => {
@@ -67,6 +72,7 @@ export async function kdsTickets(db: Db, s: Session, branchId: string, station: 
     const target = Math.max(60, ...its.filter((i) => !i.cancelled).map((i) => i.prep_secs ?? 300));
     const age = Math.floor((now - new Date(k.created_at).getTime()) / 1000);
     return { id: k.id, no: k.no, orderId: k.order_id, status: k.status, rush: k.rush, recalled: k.recalled, channel: k.channel, table: k.table_name, token: k.token_no, notes: k.order_notes, ageSecs: age, targetSecs: target, colour: ticketColour(age, target),
+      orderCancelled: k.order_status === "cancelled", followUp: !!k.follow_up, takenBy: k.taken_by, takenName: k.taken_name, takenAt: k.taken_at, mine: k.taken_by === s.userId,
       items: its.map((i) => ({ id: i.id, name: i.name, qty: i.qty, variant: i.variant, notes: i.notes, status: i.kitchen_status, cancelled: i.cancelled })) };
   });
 }
@@ -77,7 +83,7 @@ export async function allDay(db: Db, s: Session, branchId: string, station: stri
 }
 export async function passScreen(db: Db, s: Session, branchId: string) {
   perm(s, "kds", "V", branchId);
-  return db.query(`select k.id, k.no, k.station, k.ready_at, o.token_no, o.channel, t.name table_name from kots k join orders o on o.id=k.order_id left join dining_tables t on t.id=o.table_id where k.branch_id=$1 and k.status='ready' order by k.ready_at desc limit 40`, [branchId]);
+  return db.query(`select k.id, k.no, k.station, k.ready_at, k.called_at, k.call_count, o.token_no, o.channel, t.name table_name, c.name guest from kots k join orders o on o.id=k.order_id left join dining_tables t on t.id=o.table_id left join customers c on c.id=o.customer_id where k.branch_id=$1 and k.status='ready' and o.status<>'cancelled' order by k.ready_at desc limit 40`, [branchId]);
 }
 
 async function refreshKot(tx: Db, s: Session, kotId: string) {
@@ -90,32 +96,68 @@ async function refreshKot(tx: Db, s: Session, kotId: string) {
   const all = await tx.query("select kitchen_status st from order_items where order_id=$1 and not cancelled and kitchen_status<>'unsent'", [k.order_id]);
   if (all.length && all.every((i) => i.st === "served")) { await bump(tx, o, "served", s.userId, "All items served"); if (o.table_id) await tx.query("update dining_tables set status='served' where id=$1 and status in ('ordered','seated')", [o.table_id]); }
   else if (all.length && all.every((i) => i.st === "ready" || i.st === "served")) await bump(tx, o, "ready", s.userId, "Kitchen marked the order ready");
-  publish({ tenantId: s.tenantId, branchId: k.branch_id, type: "kot", data: { kotId, status: st } });
+  const lab = await q1(tx, "select t.name tname, o2.token_no from orders o2 left join dining_tables t on t.id=o2.table_id where o2.id=$1", [k.order_id]);
+  publish({ tenantId: s.tenantId, branchId: k.branch_id, type: "kot", data: { kotId, status: st, ready: st === "ready", station: k.station, label: lab?.tname ? `Table ${lab.tname}` : lab?.token_no ? `Token ${lab.token_no}` : "An order" } });
   return st;
 }
-export async function kdsAction(db: Db, s: Session, a: { kotId?: string; itemId?: string; action: "start" | "ready" | "serve" | "recall" | "rush" }) {
-  return db.tx(async (tx) => {
+export async function kdsAction(db: Db, s: Session, a: { kotId?: string; itemId?: string; action: "start" | "ready" | "serve" | "recall" | "rush" | "take" | "release" | "call" | "dismiss"; force?: boolean }) {
+  const sent: { to?: any } = {};
+  const out = await db.tx(async (tx) => {
     const kotId = a.kotId ?? (await q1(tx, "select kot_id from order_items where id=$1 and tenant_id=$2", [a.itemId, s.tenantId]))?.kot_id;
     const k = await q1(tx, "select * from kots where id=$1 and tenant_id=$2 for update", [kotId, s.tenantId]);
     if (!k) throw notFound("Ticket not found");
     perm(s, "kds", "E", k.branch_id);
-    const scope = a.itemId ? "id=$2" : "kot_id=$2";
-    const ref = a.itemId ?? kotId;
-    if (a.action === "start") await tx.query(`update order_items set kitchen_status='started', started_at=coalesce(started_at, now()) where ${scope.replace("$2", "$1")} and not cancelled and kitchen_status='new'`, [ref]);
-    else if (a.action === "ready") await tx.query(`update order_items set kitchen_status='ready', ready_at=now(), started_at=coalesce(started_at, now()) where ${scope.replace("$2", "$1")} and not cancelled and kitchen_status in ('new','started')`, [ref]);
-    else if (a.action === "serve") await tx.query(`update order_items set kitchen_status='served' where ${scope.replace("$2", "$1")} and not cancelled and kitchen_status='ready'`, [ref]);
-    else if (a.action === "recall") {                                           // recall a ticket bumped by mistake
+    const o = await q1(tx, "select * from orders where id=$1", [k.order_id]);
+    if (a.action === "dismiss") { await tx.query("update kots set ack_cancel=true where id=$1", [kotId]); return { status: k.status }; }
+    need(o.status !== "cancelled", "This order was cancelled. Stop cooking and dismiss the ticket.", "order_cancelled");
+    const scope = a.itemId ? "id=$1" : "kot_id=$1"; const ref = a.itemId ?? kotId;
+    const meName = (await q1(tx, "select name from users where id=$1", [s.userId]))?.name;
+    if (a.action === "take") {
+      if (k.taken_by && k.taken_by !== s.userId && !a.force) throw conflict(`${(await q1(tx, "select name from users where id=$1", [k.taken_by]))?.name ?? "Someone"} is already cooking this. Use Take over if they have left.`, "already_taken");
+      need(["new", "started"].includes(k.status), "This ticket is already finished", "ticket_done");
+      await tx.query("update kots set taken_by=$2, taken_at=now() where id=$1", [kotId, s.userId]);
+      await event(tx, s.tenantId, k.order_id, s.userId, null, null, `${meName ?? "Cook"} took ${k.station} KOT ${k.no}`);
+      return { status: k.status };
+    }
+    if (a.action === "release") { await tx.query("update kots set taken_by=null, taken_at=null where id=$1", [kotId]); return { status: k.status }; }
+    if (a.action === "call") {
+      need(k.status === "ready", "Mark the ticket ready before calling", "not_ready");
+      if (k.called_at && Date.now() - new Date(k.called_at).getTime() < 20000) throw conflict("Already called a moment ago", "call_too_soon");
+      await tx.query("update kots set called_at=now(), call_count=call_count+1 where id=$1", [kotId]);
+      const cust = o.customer_id ? await q1(tx, "select name, phone from customers where id=$1", [o.customer_id]) : null;
+      const tname = o.table_id ? (await q1(tx, "select name from dining_tables where id=$1", [o.table_id]))?.name : null;
+      const label = tname ? `Table ${tname}` : o.token_no ? `Token ${o.token_no}` : "An order";
+      publish({ tenantId: s.tenantId, branchId: k.branch_id, type: "kot", data: { kotId, status: "ready", call: true, label, station: k.station } });
+      await event(tx, s.tenantId, k.order_id, s.userId, null, null, `Kitchen called for pickup (${k.station} KOT ${k.no})`);
+      if (!tname && cust?.phone) sent.to = { branchId: k.branch_id, phone: cust.phone, name: cust.name || "Guest", token: o.token_no, ref: kotId };
+      return { status: k.status, called: label };
+    }
+    if (a.action === "start") {
+      need(["new", "started"].includes(k.status) || !!a.itemId, "This ticket is already finished", "ticket_done");
+      await tx.query(`update order_items set kitchen_status='started', started_at=coalesce(started_at, now()) where ${scope} and not cancelled and kitchen_status='new'`, [ref]);
+      if (!k.taken_by) await tx.query("update kots set taken_by=$2, taken_at=now() where id=$1", [kotId, s.userId]);
+    } else if (a.action === "ready") {
+      await tx.query(`update order_items set kitchen_status='ready', ready_at=now(), started_at=coalesce(started_at, now()) where ${scope} and not cancelled and kitchen_status in ('new','started')`, [ref]);
+    } else if (a.action === "serve") {
+      need(["ready", "served"].includes(k.status) || !!a.itemId, "This ticket is not ready yet", "not_ready");
+      await tx.query(`update order_items set kitchen_status='served' where ${scope} and not cancelled and kitchen_status='ready'`, [ref]);
+    } else if (a.action === "recall") {                                           // recall a ticket bumped by mistake
+      need(["ready", "served"].includes(k.status), "Only a finished ticket can be recalled", "not_finished");
+      need(!["paid", "refunded"].includes(o.status), "This order is already paid. Make a new order instead.", "order_closed");
       await tx.query("update order_items set kitchen_status='started', ready_at=null where kot_id=$1 and not cancelled and kitchen_status in ('ready','served')", [kotId]);
-      await tx.query("update kots set recalled=true where id=$1", [kotId]);
+      await tx.query("update kots set recalled=true, taken_by=$2, taken_at=now(), called_at=null where id=$1", [kotId, s.userId]);
     } else if (a.action === "rush") { await tx.query("update kots set rush=true where id=$1", [kotId]); await tx.query("update orders set rush=true where id=$1", [k.order_id]); }
     const st = await refreshKot(tx, s, kotId);
+    if (["ready", "serve"].includes(a.action) && st !== "new" && st !== "started") await tx.query("update kots set taken_by=coalesce(taken_by,$2) where id=$1", [kotId, s.userId]);
     await event(tx, s.tenantId, k.order_id, s.userId, null, null, `Kitchen ${a.action} (${k.station} KOT ${k.no})`);
     return { status: st };
   });
+  if (sent.to) await msg.send(db, { tenantId: s.tenantId, branchId: sent.to.branchId, phone: sent.to.phone, template: "order_ready", vars: { name: sent.to.name, token: sent.to.token }, ref: sent.to.ref });
+  return out;
 }
-export async function kdsHistory(db: Db, s: Session, branchId: string, station: string) {
+export async function kdsHistory(db: Db, s: Session, branchId: string, station?: string) {
   perm(s, "kds", "V", branchId);
-  return db.query("select k.id, k.no, k.status, k.ready_at, o.token_no, (select string_agg(i.qty::int || ' x ' || i.name, ', ') from order_items i where i.kot_id=k.id and not i.cancelled) items from kots k join orders o on o.id=k.order_id where k.branch_id=$1 and k.station=$2 and k.status in ('ready','served') and k.created_at::date = current_date order by k.ready_at desc nulls last limit 20", [branchId, station]);
+  return db.query("select k.id, k.no, k.status, k.station, k.ready_at, o.token_no, (select t.name from dining_tables t where t.id=o.table_id) table_name, (select string_agg(i.qty::int || ' x ' || i.name, ', ') from order_items i where i.kot_id=k.id and not i.cancelled) items from kots k join orders o on o.id=k.order_id where k.branch_id=$1 and ($2::text is null or k.station=$2) and k.status in ('ready','served') and o.status not in ('paid','refunded','cancelled') and k.created_at::date = current_date order by k.ready_at desc nulls last limit 30", [branchId, station ?? null]);
 }
 
 // ---------------------------------------------------------------- offline billing

@@ -15,7 +15,7 @@ export default function Kitchen() {
   const { data: tickets, loading, error, reload } = useLoad<any[]>(branchId && tick ? "kds.tickets" : null, { branchId, station }, [branchId, station]);
   const allday = useLoad<any[]>(branchId && tick ? "kds.allDay" : null, { branchId, station }, [branchId, station]);
   const pass = useLoad<any[]>(branchId && station === "pass" ? "kds.pass" : null, { branchId }, [branchId, station]);
-  const hist = useLoad<any[]>(branchId && station === "history" ? "kds.history" : null, { branchId, station: "dosa" }, [branchId, station]);
+  const hist = useLoad<any[]>(branchId && station === "history" ? "kds.history" : null, { branchId }, [branchId, station]);
   const [loaded, setLoaded] = useState(Date.now()); const seen = useRef<Set<string>>(new Set());
   const { run } = useAct();
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
@@ -27,7 +27,7 @@ export default function Kitchen() {
     for (const t of tickets) if (!seen.current.has(t.id)) { if (seen.current.size > 0 || tickets.length) fresh = fresh || seen.current.size > 0; seen.current.add(t.id); }
     if (fresh && sound) try { const c = new AudioContext(); const o = c.createOscillator(); const g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.setValueAtTime(0.15, c.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.5); o.start(); o.stop(c.currentTime + 0.5); } catch { /* sound is optional */ }
   }, [tickets, sound]);
-  const act = (kotId: string, action: string) => run(async () => { await rpc("kds.act", { kotId, action }); refresh(); });
+  const act = (kotId: string, action: string) => run(async () => { await rpc("kds.act", { kotId, action }); refresh(); }, action === "call" ? "Call sent" : undefined);
   const canAct = can("kds", "E");
   return (
     <div className="rounded-3xl p-4 min-h-[calc(100vh-88px)]" style={{ background: "#fff", color: "#15211C", border: "1px solid var(--line)" }}>
@@ -38,25 +38,46 @@ export default function Kitchen() {
         <button className="touch rounded-full px-3 press" style={{ background: "#F4F6F5" }} onClick={() => setSound(!sound)} aria-label={sound ? "Mute" : "Unmute"}>{sound ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
       </div>
       {tick && (loading && !tickets ? <Loading /> : error && !tickets ? <Loading error={error} retry={reload} /> : !tickets?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">No tickets waiting at this station</div><p className="mt-1">New orders appear here the moment they are sent.</p></div> :
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(250px,1fr))" }}>
+        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(270px,1fr))" }}>
           {tickets.map((t) => {
             const age = t.ageSecs + Math.floor((now - loaded) / 1000); const colour = age > t.targetSecs ? "red" : age > t.targetSecs * 0.7 ? "amber" : "green";
-            return <article key={t.id} className="chit p-4 pb-6" style={{ borderTop: `6px solid ${COLOUR[colour]}` }} aria-label={`Ticket ${t.no}`}>
-              <div className="flex items-center gap-2 mb-2"><span className="text-[22px] font-extrabold">#{t.no}</span><span className="rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ background: "#EEF2F0" }}>{t.table ? `Table ${t.table}` : t.token ? `Token ${t.token}` : t.channel}</span>{t.rush && <span className="flex items-center gap-1 text-[12px] font-extrabold" style={{ color: "#C2410C" }}><Flame size={14} />RUSH</span>}{t.recalled && <span className="text-[11px] font-bold opacity-70">RECALLED</span>}<span className="ml-auto text-[20px] font-extrabold num" style={{ color: COLOUR[colour] }}>{mmss(age)}</span></div>
-              <ul className="grid gap-1.5 mb-3">{t.items.map((i: any) => <li key={i.id} className={`flex gap-2 ${i.cancelled ? "line-through opacity-50" : ""}`}><span className="font-extrabold text-[17px] w-8 num">{Number(i.qty)}</span><div className="flex-1"><div className="font-bold text-[15px] leading-tight">{i.name}</div>{i.variant && <div className="text-[12px] opacity-75">{i.variant}</div>}{i.notes && <div className="text-[12px] font-bold" style={{ color: "#986F2A" }}>Note: {i.notes}</div>}</div><span className="text-[11px] font-bold opacity-70 self-center">{i.status}</span></li>)}</ul>
+            const live = t.items.filter((i: any) => !i.cancelled); const allReady = live.length > 0 && live.every((i: any) => i.status === "ready" || i.status === "served");
+            const lab = t.table ? `Table ${t.table}` : t.token ? `Token ${t.token}` : t.channel;
+            if (t.orderCancelled) return <article key={t.id} className="chit p-4" style={{ borderTop: "6px solid #B3261E", background: "#FDECEA" }} aria-label={`Cancelled ticket ${t.no}`}>
+              <div className="flex items-center gap-2 mb-1"><span className="text-[22px] font-extrabold">#{t.no}</span><span className="rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ background: "#fff" }}>{lab}</span></div>
+              <div className="font-extrabold text-[15px]" style={{ color: "#B3261E" }}>ORDER CANCELLED. STOP COOKING.</div>
+              <ul className="mt-2 mb-3 text-[14px]">{live.map((i: any) => <li key={i.id} className="line-through opacity-70">{Number(i.qty)} x {i.name}</li>)}</ul>
+              {canAct && <button className="touch w-full rounded-xl font-bold press" style={{ background: "#B3261E", color: "#fff" }} onClick={() => act(t.id, "dismiss")}>Got it, remove</button>}
+            </article>;
+            return <article key={t.id} className="chit p-4 pb-5" style={{ borderTop: `6px solid ${COLOUR[colour]}` }} aria-label={`Ticket ${t.no}`}>
+              <div className="flex items-center gap-2 mb-1 flex-wrap"><span className="text-[22px] font-extrabold">#{t.no}</span><span className="rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ background: "#EEF2F0" }}>{lab}</span>{t.followUp && <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold" style={{ background: "#E5EEF8", color: "#1F5FA8" }}>ADDED</span>}{t.rush && <span className="flex items-center gap-1 text-[12px] font-extrabold" style={{ color: "#C2410C" }}><Flame size={14} />RUSH</span>}{t.recalled && <span className="text-[11px] font-bold opacity-70">RECALLED</span>}<span className="ml-auto text-[20px] font-extrabold num" style={{ color: colour === "red" ? "#B3261E" : colour === "amber" ? "#986F2A" : "#1B7A4B" }}>{mmss(age)}</span></div>
+              <div className="t-small mb-2">{t.takenName ? (t.mine ? "You are cooking this" : `${t.takenName} is cooking this`) : "Not taken yet"}</div>
+              <ul className="grid gap-2 mb-3">{t.items.map((i: any) => <li key={i.id} className={`flex gap-2 items-start ${i.cancelled ? "line-through opacity-50" : ""}`}><span className="font-extrabold text-[17px] w-7 num">{Number(i.qty)}</span><div className="flex-1 min-w-0"><div className="font-bold text-[15px] leading-tight">{i.name}{i.cancelled && <span className="ml-1 text-[11px] font-extrabold no-underline" style={{ color: "#B3261E" }}> CANCELLED</span>}</div>{i.variant && <div className="text-[12px] opacity-75">{i.variant}</div>}{i.notes && <div className="text-[12px] font-bold" style={{ color: "#986F2A" }}>Note: {i.notes}</div>}</div>
+                {!i.cancelled && canAct && t.items.length > 1 && i.status !== "ready" && i.status !== "served" ? <button className="rounded-full px-2.5 py-1 text-[12px] font-bold press" style={{ background: "#E3F3EA", color: "#1B7A4B" }} aria-label={`Mark ${i.name} ready`} onClick={() => run(async () => { await rpc("kds.act", { itemId: i.id, action: "ready" }); refresh(); })}>Ready</button> : <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: i.status === "ready" || i.status === "served" ? "#E3F3EA" : i.status === "started" ? "#FFF1D6" : "#EEF2F0", color: i.status === "ready" || i.status === "served" ? "#1B7A4B" : "#6B5524" }}>{i.status === "started" ? "cooking" : i.status}</span>}</li>)}</ul>
               {t.notes && <div className="text-[12px] mb-2 opacity-80">{t.notes}</div>}
-              {canAct && <div className="flex gap-2">
-                {t.status === "new" && <button className="touch flex-1 rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "#2E6FD0", color: "#fff" }} onClick={() => act(t.id, "start")}><Play size={15} />Start</button>}
-                <button className="touch flex-1 rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "#2FA566", color: "#fff" }} onClick={() => act(t.id, "ready")}><Check size={16} />Ready</button>
-                {!t.rush && <button className="touch rounded-xl px-3 press" style={{ background: "#FDECE3", color: "#C2410C" }} aria-label="Mark rush" onClick={() => act(t.id, "rush")}><Flame size={16} /></button>}
+              {canAct && <div className="grid gap-2">
+                <div className="flex gap-2">
+                  {!t.takenBy && <button className="touch flex-1 rounded-xl font-bold press" style={{ background: "#EEF2F0" }} onClick={() => act(t.id, "take")}>Take this ticket</button>}
+                  {t.takenBy && !t.mine && <button className="touch flex-1 rounded-xl font-bold press" style={{ background: "#EEF2F0" }} onClick={() => run(async () => { await rpc("kds.act", { kotId: t.id, action: "take", force: true }); refresh(); }, "You took over this ticket")}>Take over</button>}
+                  {t.mine && <button className="touch flex-1 rounded-xl font-bold press" style={{ background: "#EEF2F0" }} onClick={() => act(t.id, "release")}>Hand back</button>}
+                  {!t.rush && <button className="touch rounded-xl px-3 press" style={{ background: "#FDECE3", color: "#C2410C" }} aria-label="Mark rush" onClick={() => act(t.id, "rush")}><Flame size={16} /></button>}
+                </div>
+                <div className="flex gap-2">
+                  {t.status === "new" && <button className="touch flex-1 rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "#2E6FD0", color: "#fff" }} onClick={() => act(t.id, "start")}><Play size={15} />Start cooking</button>}
+                  <button className="touch flex-1 rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "#1B7A4B", color: "#fff" }} onClick={() => act(t.id, "ready")}><Check size={16} />{allReady ? "Done" : "All ready"}</button>
+                </div>
               </div>}
             </article>;
           })}
         </div>)}
-      {station === "pass" && (pass.loading ? <Loading /> : !pass.data?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">Nothing waiting at the pass</div></div> :
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))" }}>{pass.data.map((p) => <div key={p.id} className="rounded-2xl p-4" style={{ background: "#F4F6F5" }}><div className="flex items-center gap-2"><BellRing size={18} style={{ color: "#1B7A4B" }} /><span className="t-h3">{p.table_name ? `Table ${p.table_name}` : `Token ${p.token_no}`}</span></div><div className="opacity-75 text-[13px] mt-1">{p.station} ticket #{p.no} is ready</div>{canAct && <button className="touch w-full mt-3 rounded-xl font-bold press" style={{ background: "#fff", color: "#101714" }} onClick={() => run(async () => { await rpc("kds.act", { kotId: p.id, action: "serve" }); pass.reload(); })}>Mark served</button>}</div>)}</div>)}
-      {station === "history" && (hist.loading ? <Loading /> : !hist.data?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">No tickets to recall yet</div></div> :
-        <div className="grid gap-3 max-w-3xl">{hist.data.map((h) => <div key={h.id} className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "#F4F6F5" }}><span className="font-extrabold text-[18px]">#{h.no}</span><span className="flex-1 text-[13px]">{h.items}</span>{canAct && <button className="touch rounded-xl px-4 font-bold flex items-center gap-1 press" style={{ background: "#EEF2F0" }} onClick={() => act(h.id, "recall")}><Undo2 size={15} />Recall</button>}</div>)}</div>)}
+      {station === "pass" && (pass.loading && !pass.data ? <Loading /> : !pass.data?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">Nothing waiting at the pass</div><p className="mt-1">Finished tickets show here until someone picks them up.</p></div> :
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(250px,1fr))" }}>{pass.data.map((p) => { const mins = Math.max(0, Math.floor((now - new Date(p.ready_at).getTime()) / 60000)); return <div key={p.id} className="rounded-2xl p-4" style={{ background: mins >= 5 ? "#FFF6E0" : "#F4F6F5", border: "1px solid var(--line)" }}>
+          <div className="flex items-center gap-2"><BellRing size={18} style={{ color: "#1B7A4B" }} /><span className="t-h3">{p.table_name ? `Table ${p.table_name}` : `Token ${p.token_no}`}</span><span className="ml-auto text-[13px] font-bold num" style={{ color: mins >= 5 ? "#986F2A" : "#1B7A4B" }}>{mins} min</span></div>
+          <div className="opacity-75 text-[13px] mt-1">{p.station} ticket #{p.no} is ready{p.guest ? ` for ${p.guest}` : ""}</div>
+          {p.call_count > 0 && <div className="t-small mt-1">Called {p.call_count} {p.call_count === 1 ? "time" : "times"}</div>}
+          {canAct && <div className="grid grid-cols-2 gap-2 mt-3"><button className="touch rounded-xl font-bold press" style={{ background: "#fff", border: "1px solid var(--line)" }} onClick={() => act(p.id, "call")}>{p.table_name ? "Call waiter" : "Call guest"}</button><button className="touch rounded-xl font-bold press" style={{ background: "var(--primary)", color: "#fff" }} onClick={() => act(p.id, "serve")}>{p.table_name ? "Served" : "Handed over"}</button></div>}</div>; })}</div>)}
+      {station === "history" && (hist.loading && !hist.data ? <Loading /> : !hist.data?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">No tickets to recall yet</div><p className="mt-1">Finished tickets of unpaid orders show here for today.</p></div> :
+        <div className="grid gap-3 max-w-3xl">{hist.data.map((h) => <div key={h.id} className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "#F4F6F5" }}><span className="font-extrabold text-[18px]">#{h.no}</span><span className="text-[12px] font-bold rounded-full px-2 py-0.5" style={{ background: "#EEF2F0" }}>{h.station}{h.table_name ? `, Table ${h.table_name}` : h.token_no ? `, Token ${h.token_no}` : ""}</span><span className="flex-1 text-[13px]">{h.items}</span>{canAct && <button className="touch rounded-xl px-4 font-bold flex items-center gap-1 press" style={{ background: "#EEF2F0" }} onClick={() => act(h.id, "recall")}><Undo2 size={15} />Recall</button>}</div>)}</div>)}
     </div>
   );
 }

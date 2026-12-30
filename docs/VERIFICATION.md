@@ -82,7 +82,7 @@ npm run typecheck
 | AC-SHF-02 | Billing is blocked on a counter with no open shift. | Met | `server/svc/orders.ts` | `erp.test.ts` |  |
 | AC-SHF-03 | Z report totals equal the bill register for the shift. | Met | `server/svc/shift.ts` | manual |  |
 | BR-KDS-01 | Each item has a target preparation time set in Menu &amp; Recipes. | Met | `lib/billing.ts`<br>`database/001_schema.sql` | manual |  |
-| BR-KDS-02 | A cancelled item shows struck through with an alert; it is not removed silently. | Met | `server/svc/orders.ts` | manual |  |
+| BR-KDS-02 | A cancelled item shows struck through with an alert; it is not removed silently. | Met | `server/svc/ops.ts`<br>`server/svc/orders.ts` | manual |  |
 | BR-KDS-03 | Screens keep working on the branch network if the internet drops. | Not met | - | manual | Not met. The kitchen screens need the server. To keep working with the internet down, the app must run on a machine in the branch (the same build runs on the embedded database) and sync to the cloud. That sync is not built. |
 | AC-KDS-01 | A ticket appears on the correct station within 3 seconds of the KOT. | Met | - | `erp2.test.ts` |  |
 | AC-KDS-02 | A ticket over its target time turns red. | Met | `lib/billing.ts` | `billing.test.ts` |  |

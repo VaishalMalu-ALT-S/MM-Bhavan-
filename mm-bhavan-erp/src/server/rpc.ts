@@ -110,7 +110,7 @@ export const actions: Record<string, H> = {
   "kds.allDay": (db, s, b) => ops.allDay(db, s, b.branchId, b.station),
   "kds.act": (db, s, b) => ops.kdsAction(db, s, b),
   "kds.pass": (db, s, b) => ops.passScreen(db, s, b.branchId),
-  "kds.history": (db, s, b) => ops.kdsHistory(db, s, b.branchId, b.station),
+  "kds.history": (db, s, b) => ops.kdsHistory(db, s, b.branchId, b.station || undefined),
 
   // customers & collections
   "customer.lookup": (db, s, b) => crm.lookupCustomer(db, s, b.phone),
