@@ -192,3 +192,7 @@ body { background: #fff; }
 .seg-ico { display: inline-flex; border: 1px solid #DADEDA; border-radius: 10px; overflow: hidden; }
 .seg-ico button { padding: 7px 12px; font-size: 11px; color: #5B6962; display: grid; justify-items: center; gap: 1px; }
 .seg-ico button[aria-pressed="true"] { background: #E6F0EB; color: var(--primary); }
+
+/* Drawer: the open page gets a soft green tint with dark green text, so the label stays readable */
+.nav-item[aria-current="page"] { background: #E6F1EB !important; color: var(--primary) !important; box-shadow: inset 3px 0 0 var(--primary); font-weight: 650; }
+.nav-item[aria-current="page"] * { color: inherit; }
