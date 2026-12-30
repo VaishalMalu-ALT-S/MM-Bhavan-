@@ -38,6 +38,7 @@ export default function Pos() {
   const [disc, setDisc] = useState(0); const [zone, setZone] = useState(""); const [address, setAddress] = useState(""); const [removeSvc, setRemoveSvc] = useState(false);
   const [variantFor, setVariantFor] = useState<Item | null>(null); const [noteFor, setNoteFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false); const [payOpen, setPayOpen] = useState(false); const [receipt, setReceipt] = useState<any>(null);
+  const capsQ = useLoad<any[]>(branchId ? "floor.captains" : null, { branchId }, [branchId]); const captains = capsQ.data;
   const [tables, setTables] = useState<any[]>([]); const [held, setHeld] = useState<any[]>([]); const [online, setOnline] = useState(true);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -103,7 +104,7 @@ export default function Pos() {
 
   async function lookup() {
     if (!/^[6-9]\d{9}$/.test(phone)) return toast("Enter a 10 digit mobile number", "err");
-    try { const c = await rpc("customer.lookup", { phone }); setCust(c ?? { phone, name: "", isNew: true }); } catch (e: any) { toast(e.message, "err"); }
+    try { const c = await rpc("customer.lookup", { phone }); setCust(c ?? { phone, name: cust?.name ?? "", isNew: true }); } catch (e: any) { toast(e.message, "err"); }
   }
 
   const payload = useCallback(() => ({
@@ -204,14 +205,20 @@ export default function Pos() {
       </div>
 
       <aside className="card p-4 min-[820px]:sticky min-[820px]:top-[72px]" aria-label="Current order">
+        <div className="lbl">Order type</div>
         <div className="flex gap-2 mb-3">{CH.map((c) => <button key={c.id} disabled={!!orderId} className={`chip press flex-1 justify-center touch ${channel === c.id ? "on" : ""}`} onClick={() => setChannel(c.id)}><c.icon size={15} />{c.label}</button>)}</div>
-        {channel === "dine_in" && <div className="grid grid-cols-[1fr_90px] gap-2 mb-3">
+        {channel === "dine_in" && <div className="grid grid-cols-[1fr_90px] gap-x-2 gap-y-0.5 mb-3"><label className="lbl">Table</label><label className="lbl">Guests</label>
           <select className="field touch" value={tableId} onChange={(e) => setTableId(e.target.value)} disabled={!!orderId} aria-label="Table"><option value="">Choose table</option>{tables.map((x) => <option key={x.id} value={x.id} disabled={!orderId && !["free", "reserved"].includes(x.status) && !x.order}>{x.name} · {x.seats} seats · {String(x.status).replace(/_/g, " ")}</option>)}</select>
           <input className="field touch num" type="number" min={1} max={30} value={covers} onChange={(e) => setCovers(Math.max(1, Number(e.target.value) || 1))} aria-label="Covers" />
+          <label className="lbl col-span-2 mt-2">Waiter</label>
+          {can("floor", "E") && tableId ? <select className="field touch col-span-2" value={tables.find((x) => x.id === tableId)?.captain_id ?? ""} onChange={async (e) => { try { await rpc("floor.captain", { tableId, captainId: e.target.value || null }); loadTables(); } catch (er: any) { toast(er.message, "err"); } }} aria-label="Waiter"><option value="">Not assigned</option>{(captains ?? []).map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+            : <div className="field touch col-span-2 !bg-[#F6F8F7] text-ink2">{tableId ? tables.find((x) => x.id === tableId)?.captain_name ?? "Not assigned" : "Choose a table first"}</div>}
         </div>}
         {channel === "own_delivery" && <div className="grid gap-2 mb-3"><select className="field touch" value={zone} onChange={(e) => setZone(e.target.value)} aria-label="Delivery zone"><option value="">Delivery zone</option>{catalog.zones.map((z) => <option key={z.id} value={z.name}>{z.name} · {inr(z.charge)}</option>)}</select><input className="field touch" placeholder="Delivery address" value={address} onChange={(e) => setAddress(e.target.value)} /></div>}
-        <div className="flex gap-2 mb-3"><div className="relative flex-1"><UserRound size={14} className="absolute left-3 top-3.5 text-ink3" /><input className="field !pl-8 touch num" inputMode="numeric" maxLength={10} placeholder="Customer mobile" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setCust(null); setRedeem(0); }} onKeyDown={(e) => e.key === "Enter" && lookup()} /></div><button className="btn touch" onClick={lookup}>Find</button></div>
-        {cust && <div className="rounded-xl px-3 py-2 mb-3 text-[13px] flex items-center gap-2" style={{ background: "var(--primary-soft)" }}><span className="font-bold flex-1">{cust.name || (cust.isNew ? "New customer, saved with this bill" : "Guest")}</span>{cust.points > 0 && <><span className="t-small">{cust.points} pts</span><input className="field !w-20 !py-1 num" type="number" min={0} max={cust.points} value={redeem || ""} placeholder="Redeem" onChange={(e) => setRedeem(Math.min(cust.points, Math.max(0, Number(e.target.value) || 0)))} aria-label="Points to redeem" /></>}</div>}
+        <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 mb-3"><label className="lbl">Customer name</label><label className="lbl">Mobile number</label>
+          <input className="field touch" placeholder="Optional" value={cust?.name ?? ""} onChange={(e) => setCust({ ...(cust ?? { phone, isNew: true }), name: e.target.value })} aria-label="Customer name" />
+          <div className="flex gap-1.5"><input className="field touch num min-w-0" inputMode="numeric" maxLength={10} placeholder="10 digits" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setCust(cust?.name ? { name: cust.name, phone: "", isNew: true } : null); setRedeem(0); }} onKeyDown={(e) => e.key === "Enter" && lookup()} aria-label="Customer mobile" /><button className="btn touch" onClick={lookup}>Find</button></div></div>
+        {cust && <div className="rounded-xl px-3 py-2 mb-3 text-[13px] flex items-center gap-2" style={{ background: "var(--primary-soft)" }}><span className="font-bold flex-1">{cust.isNew ? "New customer, saved with this bill" : "Returning customer"}</span>{cust.points > 0 && <><span className="t-small">{cust.points} pts</span><input className="field !w-20 !py-1 num" type="number" min={0} max={cust.points} value={redeem || ""} placeholder="Redeem" onChange={(e) => setRedeem(Math.min(cust.points, Math.max(0, Number(e.target.value) || 0)))} aria-label="Points to redeem" /></>}</div>}
 
         <div className="max-h-[38vh] overflow-y-auto -mx-1 px-1" aria-live="polite">
           {!cartLines.length && <Empty text="Tap a dish to start the order." art="/illustrations/cashier.png" />}
