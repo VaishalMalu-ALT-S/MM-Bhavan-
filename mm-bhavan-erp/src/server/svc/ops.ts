@@ -105,51 +105,51 @@ export async function kdsAction(db: Db, s: Session, a: { kotId?: string; itemId?
   const out = await db.tx(async (tx) => {
     const kotId = a.kotId ?? (await q1(tx, "select kot_id from order_items where id=$1 and tenant_id=$2", [a.itemId, s.tenantId]))?.kot_id;
     const k = await q1(tx, "select * from kots where id=$1 and tenant_id=$2 for update", [kotId, s.tenantId]);
-    if (!k) throw notFound("Ticket not found");
+    if (!k) throw notFound("Order not found in the kitchen");
     perm(s, "kds", "E", k.branch_id);
     const o = await q1(tx, "select * from orders where id=$1", [k.order_id]);
     if (a.action === "dismiss") { await tx.query("update kots set ack_cancel=true where id=$1", [kotId]); return { status: k.status }; }
-    need(o.status !== "cancelled", "This order was cancelled. Stop cooking and dismiss the ticket.", "order_cancelled");
+    need(o.status !== "cancelled", "This order was cancelled. Stop cooking and remove it from the screen.", "order_cancelled");
     const scope = a.itemId ? "id=$1" : "kot_id=$1"; const ref = a.itemId ?? kotId;
     const meName = (await q1(tx, "select name from users where id=$1", [s.userId]))?.name;
     if (a.action === "take") {
       if (k.taken_by && k.taken_by !== s.userId && !a.force) throw conflict(`${(await q1(tx, "select name from users where id=$1", [k.taken_by]))?.name ?? "Someone"} is already cooking this. Use Take over if they have left.`, "already_taken");
-      need(["new", "started"].includes(k.status), "This ticket is already finished", "ticket_done");
+      need(["new", "started"].includes(k.status), "This order is already finished in the kitchen", "ticket_done");
       await tx.query("update kots set taken_by=$2, taken_at=now() where id=$1", [kotId, s.userId]);
-      await event(tx, s.tenantId, k.order_id, s.userId, null, null, `${meName ?? "Cook"} took ${k.station} KOT ${k.no}`);
+      await event(tx, s.tenantId, k.order_id, s.userId, null, null, `${meName ?? "Cook"} took ${k.station} order ${k.no}`);
       return { status: k.status };
     }
     if (a.action === "release") { await tx.query("update kots set taken_by=null, taken_at=null where id=$1", [kotId]); return { status: k.status }; }
     if (a.action === "call") {
-      need(k.status === "ready", "Mark the ticket ready before calling", "not_ready");
+      need(k.status === "ready", "Mark the order ready before calling", "not_ready");
       if (k.called_at && Date.now() - new Date(k.called_at).getTime() < 20000) throw conflict("Already called a moment ago", "call_too_soon");
       await tx.query("update kots set called_at=now(), call_count=call_count+1 where id=$1", [kotId]);
       const cust = o.customer_id ? await q1(tx, "select name, phone from customers where id=$1", [o.customer_id]) : null;
       const tname = o.table_id ? (await q1(tx, "select name from dining_tables where id=$1", [o.table_id]))?.name : null;
       const label = tname ? `Table ${tname}` : o.token_no ? `Token ${o.token_no}` : "An order";
       publish({ tenantId: s.tenantId, branchId: k.branch_id, type: "kot", data: { kotId, status: "ready", call: true, label, station: k.station } });
-      await event(tx, s.tenantId, k.order_id, s.userId, null, null, `Kitchen called for pickup (${k.station} KOT ${k.no})`);
+      await event(tx, s.tenantId, k.order_id, s.userId, null, null, `Kitchen called for pickup (${k.station} order ${k.no})`);
       if (!tname && cust?.phone) sent.to = { branchId: k.branch_id, phone: cust.phone, name: cust.name || "Guest", token: o.token_no, ref: kotId };
       return { status: k.status, called: label };
     }
     if (a.action === "start") {
-      need(["new", "started"].includes(k.status) || !!a.itemId, "This ticket is already finished", "ticket_done");
+      need(["new", "started"].includes(k.status) || !!a.itemId, "This order is already finished in the kitchen", "ticket_done");
       await tx.query(`update order_items set kitchen_status='started', started_at=coalesce(started_at, now()) where ${scope} and not cancelled and kitchen_status='new'`, [ref]);
       if (!k.taken_by) await tx.query("update kots set taken_by=$2, taken_at=now() where id=$1", [kotId, s.userId]);
     } else if (a.action === "ready") {
       await tx.query(`update order_items set kitchen_status='ready', ready_at=now(), started_at=coalesce(started_at, now()) where ${scope} and not cancelled and kitchen_status in ('new','started')`, [ref]);
     } else if (a.action === "serve") {
-      need(["ready", "served"].includes(k.status) || !!a.itemId, "This ticket is not ready yet", "not_ready");
+      need(["ready", "served"].includes(k.status) || !!a.itemId, "This order is not ready yet", "not_ready");
       await tx.query(`update order_items set kitchen_status='served' where ${scope} and not cancelled and kitchen_status='ready'`, [ref]);
     } else if (a.action === "recall") {                                           // recall a ticket bumped by mistake
-      need(["ready", "served"].includes(k.status), "Only a finished ticket can be recalled", "not_finished");
+      need(["ready", "served"].includes(k.status), "Only a finished order can be brought back", "not_finished");
       need(!["paid", "refunded"].includes(o.status), "This order is already paid. Make a new order instead.", "order_closed");
       await tx.query("update order_items set kitchen_status='started', ready_at=null where kot_id=$1 and not cancelled and kitchen_status in ('ready','served')", [kotId]);
       await tx.query("update kots set recalled=true, taken_by=$2, taken_at=now(), called_at=null where id=$1", [kotId, s.userId]);
     } else if (a.action === "rush") { await tx.query("update kots set rush=true where id=$1", [kotId]); await tx.query("update orders set rush=true where id=$1", [k.order_id]); }
     const st = await refreshKot(tx, s, kotId);
     if (["ready", "serve"].includes(a.action) && st !== "new" && st !== "started") await tx.query("update kots set taken_by=coalesce(taken_by,$2) where id=$1", [kotId, s.userId]);
-    await event(tx, s.tenantId, k.order_id, s.userId, null, null, `Kitchen ${a.action} (${k.station} KOT ${k.no})`);
+    await event(tx, s.tenantId, k.order_id, s.userId, null, null, `Kitchen ${a.action} (${k.station} order ${k.no})`);
     return { status: st };
   });
   if (sent.to) await msg.send(db, { tenantId: s.tenantId, branchId: sent.to.branchId, phone: sent.to.phone, template: "order_ready", vars: { name: sent.to.name, token: sent.to.token }, ref: sent.to.ref });

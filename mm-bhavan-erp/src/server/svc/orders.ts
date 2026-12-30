@@ -203,7 +203,7 @@ export async function sendKot(db: Db, s: Session, orderId: string, opts: { rush?
       kots.push(k);
     }
     if (opts.rush) await tx.query("update orders set rush=true where id=$1", [orderId]);
-    await bump(tx, o, "in_kitchen", s.userId, `KOT ${no} sent to ${stations.join(", ")}`);
+    await bump(tx, o, "in_kitchen", s.userId, `Sent to the kitchen (${stations.join(", ")})`);
     if (o.table_id) await tx.query("update dining_tables set status='ordered' where id=$1 and status in ('seated','ordered','served')", [o.table_id]);
     publish({ tenantId: s.tenantId, branchId: o.branch_id, type: "kot", data: { orderId, no, stations } });
     return { kotNo: no, kots };
@@ -371,7 +371,7 @@ export async function cancelItem(db: Db, s: Session, orderId: string, itemId: st
         await consume(tx, s.tenantId, stores, l.material_id, (l.qty / r.yield_qty) * (1 + r.wastage_pct / 100) * it.qty, "wastage", "order", orderId, s.userId, `Cancelled after cooking: ${it.name}`);
     }
     await recompute(tx, orderId);
-    await event(tx, s.tenantId, orderId, s.userId, o.status, o.status, `Item cancelled: ${it.name} (${a.reason ?? "before KOT"})`);
+    await event(tx, s.tenantId, orderId, s.userId, o.status, o.status, `Item cancelled: ${it.name} (${a.reason ?? "before it went to the kitchen"})`);
     await audit(tx, s, { action: "item_cancel", branchId: o.branch_id, entity: "order_item", entityId: itemId, reason: a.reason, approverId: approver });
     publish({ tenantId: s.tenantId, branchId: o.branch_id, type: "kot", data: { orderId, cancelledItem: itemId } });      // BR-KDS-02: struck through with an alert
     return { ok: true };
