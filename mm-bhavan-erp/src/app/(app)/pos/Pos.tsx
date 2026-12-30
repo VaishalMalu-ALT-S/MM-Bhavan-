@@ -166,18 +166,14 @@ export default function Pos() {
           <span className="seg-ico" role="group" aria-label="View"><button aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button><button aria-pressed={view === "list"} onClick={() => setView("list")}>List</button></span>
           {catalog.counters.length > 1 && <select className="field !w-auto touch" value={counterId} onChange={(e) => setCounterId(e.target.value)} aria-label="Counter">{catalog.counters.map((c) => <option key={c.id} value={c.id}>{c.name}{c.shift ? "" : " (no shift)"}</option>)}</select>}
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-2 mb-3 min-[1000px]:hidden">
-          <button className={`chip touch press ${cat === "all" ? "on" : ""}`} onClick={() => setCat("all")}>All</button>
-          {catalog.categories.map((c) => <button key={c.id} className={`chip touch press ${cat === c.id ? "on" : ""}`} onClick={() => setCat(c.id)}>{c.name_en}</button>)}
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-3" role="group" aria-label="Categories">
+          <button className={`chip touch press shrink-0 ${cat === "all" ? "on" : ""}`} aria-pressed={cat === "all"} onClick={() => setCat("all")}>All items<span className="ml-2 opacity-70 num">{items.length}</span></button>
+          {catalog.categories.map((c) => <button key={c.id} className={`chip touch press shrink-0 ${cat === c.id ? "on" : ""}`} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.name_en}<span className="ml-2 opacity-70 num">{items.filter((i) => i.category_id === c.id).length}</span></button>)}
         </div>
         {catalog.pick && cat === "all" && !q && <button className="w-full text-left rounded-2xl p-4 mb-3 flex items-center gap-4 press" style={{ background: "var(--accent-soft)" }} onClick={() => { const it = byId.get(catalog.pick.item_id); if (it) tap(it); }}><div className="t-caption" style={{ color: "var(--accent)" }}>TODAY&apos;S PICK</div><div className="font-extrabold flex-1">{catalog.pick.name_en}</div><div className="font-extrabold num">{inr(catalog.pick.price)}</div></button>}
         {!shown.length && <Empty text="No dish matches. Try another word or category." />}
         <div className="flex items-start border border-line rounded-xl overflow-hidden bg-white">
-        <nav className="hidden min-[1000px]:block w-[210px] shrink-0 border-r border-line max-h-[calc(100vh-200px)] overflow-y-auto" aria-label="Categories">
-          <button className="cat-row" aria-pressed={cat === "all"} onClick={() => setCat("all")}><span className="cnt num">{items.length}</span>All items</button>
-          {catalog.categories.map((c) => <button key={c.id} className="cat-row" aria-pressed={cat === c.id} onClick={() => setCat(c.id)}><span className="cnt num">{items.filter((i) => i.category_id === c.id).length}</span>{c.name_en}</button>)}
-        </nav>
-        <div className="flex-1 min-w-0 p-3 min-[1000px]:max-h-[calc(100vh-200px)] min-[1000px]:overflow-y-auto">
+        <div className="flex-1 min-w-0 p-3 min-[1000px]:max-h-[calc(100vh-250px)] min-[1000px]:overflow-y-auto">
         <div className={`grid gap-2.5 ${view === "list" ? "" : ""}`} style={{ gridTemplateColumns: view === "list" ? "1fr" : "repeat(auto-fill,minmax(250px,1fr))" }}>
           {shown.map((it) => {
             const off = !it.available || !inWindow(it.serve_from, it.serve_to) || it.price == null;
