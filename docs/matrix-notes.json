@@ -1,0 +1,17 @@
+{
+  "BR-DSH-01": { "status": "done", "files": ["mm-bhavan-erp/src/app/(app)/dashboard/page.tsx", "mm-bhavan-erp/src/app/api/events/route.ts"], "note": "The dashboard reloads on every order, KOT and delivery event pushed over the live connection, so figures change as each bill is paid." },
+  "AC-DSH-01": { "status": "done", "files": ["mm-bhavan-erp/src/server/svc/reports.ts"] },
+  "AC-POS-03": { "status": "done", "files": ["mm-bhavan-erp/src/lib/receipt.ts"], "note": "Bill data is tested. The printed layout on real 58 mm and 80 mm paper has not been checked on a printer." },
+  "AC-FLR-01": { "status": "done", "files": ["mm-bhavan-erp/src/server/bus.ts", "mm-bhavan-erp/src/app/api/events/route.ts"], "note": "Tested as event publication on the server. Network time on the branch Wi-Fi is not measured." },
+  "AC-ORD-01": { "status": "done", "files": ["mm-bhavan-erp/src/server/bus.ts", "mm-bhavan-erp/src/app/(app)/orders/page.tsx"] },
+  "BR-ORD-04": { "status": "done", "files": ["mm-bhavan-erp/src/server/svc/orders.ts"] },
+  "BR-KDS-03": { "status": "open", "note": "Not met. The kitchen screens need the server. To keep working with the internet down, the app must run on a machine in the branch (the same build runs on the embedded database) and sync to the cloud. That sync is not built." },
+  "AC-KDS-03": { "status": "open", "note": "Not met, for the reason above. Billing alone does work offline: the counter keeps a reserved block of bill numbers and queues bills in the browser." },
+  "BR-MNU-04": { "status": "partial", "files": ["mm-bhavan-erp/src/app/(app)/pos/Pos.tsx", "mm-bhavan-erp/src/app/(app)/menu/page.tsx"], "note": "The veg symbol shows on every item. Calories are stored but not yet shown on menus, pending the food safety adviser's answer." },
+  "BR-FIN-04": { "status": "partial", "files": ["mm-bhavan-erp/src/server/svc/admin.ts"], "note": "Tax scheme and GST rate are set per branch, and e-invoice is a per workspace switch. Generating an IRN needs a GST Suvidha Provider connection, which is not made." },
+  "AC-FIN-03": { "status": "partial", "files": ["mm-bhavan-erp/src/server/svc/finance.ts"], "note": "Tally XML and Zoho Books CSV are produced from the same register. They have not been imported into a real Tally or Zoho company, so this cannot be called met." },
+  "AC-MIS-01": { "status": "done", "files": ["mm-bhavan-erp/src/server/svc/reports.ts"], "note": "Tested on the seeded data set, where it takes milliseconds. Not load tested at 10,000 bills a branch a day." },
+  "AC-USR-01": { "status": "done", "files": ["mm-bhavan-erp/src/server/core.ts"] },
+  "BR-SET-02": { "status": "done", "files": ["mm-bhavan-erp/src/server/svc/admin.ts"], "note": "Settings are per workspace. A branch overrides only its bill language." },
+  "AC-SET-02": { "status": "partial", "files": ["mm-bhavan-erp/src/lib/i18n.ts", "mm-bhavan-erp/src/lib/receipt.ts"], "note": "Navigation and the billing screens switch to Tamil and Hindi, and bills print both languages. Labels on the back office pages are English only." }
+}
