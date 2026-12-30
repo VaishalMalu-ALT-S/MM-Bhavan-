@@ -196,3 +196,11 @@ body { background: #fff; }
 /* Drawer: the open page gets a soft green tint with dark green text, so the label stays readable */
 .nav-item[aria-current="page"] { background: #E6F1EB !important; color: var(--primary) !important; box-shadow: none; font-weight: 650; }
 .nav-item[aria-current="page"] * { color: inherit; }
+
+/* Permanent sidebar (HotPOS style): icon in a circle, open page is a soft pill with a filled icon */
+.side .nav-item { padding: 6px 10px 6px 6px; border-radius: 999px; gap: 12px; }
+.nav-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #5B6A63; }
+.nav-item[aria-current="page"] { background: #EEF2F0 !important; color: var(--ink) !important; box-shadow: none !important; }
+.nav-item[aria-current="page"] .nav-ico { background: var(--primary); color: #fff; }
+.nav-item:not([aria-current="page"]):hover .nav-ico { background: #F1F4F2; }
+@media (min-width:1100px) { .kiosk-full { padding-left: 0; } }

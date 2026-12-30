@@ -48,35 +48,37 @@ function Frame({ children }: { children: React.ReactNode }) {
   const initials = me.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const role = me.roles.map((r) => r.name).join(", ");
   async function signOut() { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); }
+  const [wide, setWide] = useState(false);
+  useEffect(() => { const m = window.matchMedia("(min-width:1100px)"); const f = () => setWide(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const kiosk = path.startsWith("/kitchen");
   const TOP = ["/dashboard", "/pos", "/floor", "/orders", "/kitchen", "/delivery", "/inventory", "/reports"];
   const tabs = TOP.map((h) => items.find((n) => n.href === h)).filter(Boolean) as typeof items;
   const isOn = (h: string) => path === h || path.startsWith(h + "/");
   return (
-    <div className="min-h-screen bg-white">
-      {navOpen && <div className="fixed inset-0 z-30 bg-black/35" onClick={() => setNavOpen(false)} aria-hidden="true" />}
-      <aside className={`fixed inset-y-0 left-0 z-40 w-[280px] bg-white border-r border-line px-3 py-4 overflow-y-auto no-print transition-transform ${navOpen ? "" : "-translate-x-full"}`} aria-label="Main" aria-hidden={!navOpen}>
+    <div className="min-h-screen bg-white min-[1100px]:pl-[260px]">
+      {navOpen && <div className="fixed inset-0 z-30 bg-black/35 min-[1100px]:hidden" onClick={() => setNavOpen(false)} aria-hidden="true" />}
+      <aside className={`side fixed inset-y-0 left-0 z-40 w-[260px] bg-white border-r border-line px-3 py-4 overflow-y-auto no-print transition-transform min-[1100px]:translate-x-0 ${navOpen ? "" : "-translate-x-full"}`} aria-label="Main">
         <div className="flex items-center gap-3 px-2 pb-4">
           <Image src={brand?.logo_url || "/brand/logo.png"} alt="" width={40} height={40} className="object-contain" />
           <div className="leading-tight"><div className="font-bold text-[15px]">{brand?.app_name ?? "Restaurant"}</div><div className="text-[12px] text-ink3">{role}</div></div>
           {me.branches.length > 1 && <select aria-label="Branch" className="field !w-auto !py-1 !text-[12px] min-[1600px]:hidden" value={branchId} onChange={(e) => setBranchId(e.target.value)}>{me.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
-          <button className="ml-auto btn !p-2" aria-label="Close menu" onClick={() => setNavOpen(false)}>x</button>
+          <span className="ml-auto min-[1100px]:hidden"><button className="btn !p-2" aria-label="Close menu" onClick={() => setNavOpen(false)}>x</button></span>
         </div>
         {items.map((n, i) => (
           <div key={n.href}>
             {n.group && items[i - 1]?.group !== n.group && <div className="nav-group !text-ink3">{tr("group_" + n.group, lang)}</div>}
-            <Link href={n.href} className="nav-item !text-ink2 hover:!bg-[#F1F4F2]" aria-current={isOn(n.href) ? "page" : undefined} tabIndex={navOpen ? 0 : -1}>{typeof n.icon === "string" ? <FigmaIcon name={n.icon} /> : <n.icon size={18} strokeWidth={1.8} />}<span className="ta">{tr(n.key, lang)}</span></Link>
+            <Link href={n.href} className="nav-item !text-ink2 hover:!bg-[#F1F4F2]" aria-current={isOn(n.href) ? "page" : undefined} tabIndex={navOpen || wide ? 0 : -1}><span className="nav-ico">{typeof n.icon === "string" ? <FigmaIcon name={n.icon} /> : <n.icon size={17} strokeWidth={1.8} />}</span><span className="ta">{tr(n.key, lang)}</span></Link>
           </div>
         ))}
       </aside>
       <header className="sticky top-0 z-20 bg-white border-b border-line no-print">
         <div className="flex items-center gap-2 px-3 h-[60px]">
-          <button className="btn !p-2 !border-0 !shadow-none" aria-label="Open menu" onClick={() => setNavOpen(true)}><MenuIcon size={20} /></button>
-          <Link href={tabs[0]?.href ?? "/"} className="flex items-center gap-2 mr-3 shrink-0"><Image src={brand?.logo_url || "/brand/logo.png"} alt="" width={34} height={34} className="object-contain" /><span className="font-display font-bold text-[18px] max-[560px]:hidden" style={{ color: "var(--primary)" }}>{brand?.app_name ?? "Restaurant"}</span></Link>
-          <nav className="flex items-stretch h-[60px] overflow-x-auto flex-1 min-w-0 max-[640px]:hidden" aria-label="Sections">
+          <span className="min-[1100px]:hidden"><button className="btn !p-2 !border-0 !shadow-none" aria-label="Open menu" onClick={() => setNavOpen(true)}><MenuIcon size={20} /></button></span>
+          <Link href={tabs[0]?.href ?? "/"} className="flex items-center gap-2 mr-3 shrink-0 min-[1100px]:hidden"><Image src={brand?.logo_url || "/brand/logo.png"} alt="" width={34} height={34} className="object-contain" /><span className="font-display font-bold text-[18px] max-[560px]:hidden" style={{ color: "var(--primary)" }}>{brand?.app_name ?? "Restaurant"}</span></Link>
+          <nav className="flex items-stretch h-[60px] overflow-x-auto flex-1 min-w-0 max-[640px]:hidden min-[1100px]:hidden" aria-label="Sections">
             {tabs.map((n) => <Link key={n.href} href={n.href} className="topnav" aria-current={isOn(n.href) ? "page" : undefined}>{tr(n.key, lang).toUpperCase()}</Link>)}
           </nav>
-          <span className="flex-1 min-[641px]:hidden font-semibold text-[15px] truncate">{(() => { const c = items.find((n) => isOn(n.href)); return c ? tr(c.key, lang) : ""; })()}</span>
+          <span className="flex-1 min-[641px]:max-[1099px]:hidden font-semibold text-[15px] truncate min-[1100px]:text-[18px] min-[1100px]:font-bold">{(() => { const c = items.find((n) => isOn(n.href)); return c ? tr(c.key, lang) : ""; })()}</span>
           {!online && <span className="badge" style={{ background: "var(--danger-soft)", color: "var(--danger)" }}><WifiOff size={13} /> Offline</span>}
           {pending > 0 && <button className="badge press" style={{ background: "var(--warning-soft)", color: "var(--warning)" }} onClick={async () => { const r = await flush(); setPending(await queueCount()); toast(r.sent ? `${r.sent} synced` : "Nothing synced yet"); }}><RefreshCw size={12} /> {pending}</button>}
           {me.branches.length > 0 && <select aria-label="Branch" className="field !w-auto !py-1.5 !text-[12.5px] font-bold max-[1599px]:hidden" value={branchId} onChange={(e) => setBranchId(e.target.value)}>{me.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
