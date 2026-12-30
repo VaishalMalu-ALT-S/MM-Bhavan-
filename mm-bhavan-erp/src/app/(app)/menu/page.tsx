@@ -6,7 +6,6 @@ import Dish from "@/components/Dish";
 import { Busy, DataTable, FormDialog, Loading, Modal, Pill, Seg, Stat, useApp, useAct, opts } from "@/components/kit";
 import { PageHeader } from "@/components/ui";
 
-const STATIONS = ["tiffin", "meals", "beverage", "sweets", "packing"];
 
 export default function MenuPage() {
   const { branchId, can, toast } = useApp();
@@ -20,7 +19,8 @@ export default function MenuPage() {
   const shown = useMemo(() => (items.data ?? []).filter((i) => !q || `${i.name_en} ${i.name_ta ?? ""} ${i.short_code}`.toLowerCase().includes(q.toLowerCase())), [items.data, q]);
   if (!items.data) return <Loading error={items.error} retry={items.reload} />;
   const toggle = (i: any) => run(async () => { await rpc("menu.availability", { branchId, itemId: i.id, available: !i.available }); await items.reload(); }, i.available ? `${i.name_en} marked out of stock. Platforms update within a minute.` : `${i.name_en} is available again`);
-  const itemForm = (i?: any) => ({ ...(i ?? { veg: true, station: "tiffin", taxRate: 5, sac: "9963", prepSecs: 480 }), shortCode: i?.short_code, nameEn: i?.name_en, nameTa: i?.name_ta, nameHi: i?.name_hi, categoryId: i?.category_id, taxRate: i?.tax_rate ?? 5, prepSecs: i?.prep_secs ?? 480, packingCharge: i?.packing_charge, serveFrom: i?.serve_from, serveTo: i?.serve_to, allergens: (i?.allergens ?? []).join(", ") });
+  const secs = useLoad<{ id: string; label: string }[]>("menu.stations", {}, []);
+  const itemForm = (i?: any) => ({ ...(i ?? { veg: true, station: "meals", taxRate: 5, sac: "9963", prepSecs: 480 }), shortCode: i?.short_code, nameEn: i?.name_en, nameTa: i?.name_ta, nameHi: i?.name_hi, categoryId: i?.category_id, taxRate: i?.tax_rate ?? 5, prepSecs: i?.prep_secs ?? 480, packingCharge: i?.packing_charge, serveFrom: i?.serve_from, serveTo: i?.serve_to, allergens: (i?.allergens ?? []).join(", ") });
   return (
     <>
       <PageHeader title="Menu and Recipes" sub="Items, prices, availability and the recipe behind each dish." actions={E && <button className="btn btn-primary" onClick={() => setDlg({ k: "item" })}><Plus size={15} />New item</button>} />
@@ -57,7 +57,7 @@ export default function MenuPage() {
       {dlg?.k === "item" && <FormDialog title={dlg.i ? `Edit ${dlg.i.name_en}` : "New item"} wide initial={itemForm(dlg.i)} onClose={() => setDlg(null)} fields={[
         { key: "nameEn", label: "Name in English", required: true, half: true }, { key: "shortCode", label: "Short code", required: true, half: true, hint: "Typed at the counter, for example MD" },
         { key: "nameTa", label: "Name in Tamil", half: true }, { key: "nameHi", label: "Name in Hindi", half: true },
-        { key: "categoryId", label: "Category", type: "select", options: opts(cats.data, "id", "name_en"), half: true }, { key: "station", label: "Kitchen station", type: "select", options: STATIONS.map((s) => ({ v: s, l: s })), half: true },
+        { key: "categoryId", label: "Category", type: "select", options: opts(cats.data, "id", "name_en"), half: true }, { key: "station", label: "Kitchen section", hint: `Which kitchen section makes it. Existing: ${(secs.data ?? []).map((x) => x.id).join(", ") || "none yet"}. Type a new name to add one. Use "none" for items that need no cooking.`, half: true },
         { key: "taxRate", label: "GST percent", type: "number", min: 0, max: 28, half: true }, { key: "sac", label: "Tax code (HSN)", half: true }, { key: "prepSecs", label: "Preparation seconds", type: "number", min: 30, half: true }, { key: "packingCharge", label: "Packing charge", type: "number", min: 0, half: true },
         { key: "serveFrom", label: "Served from", type: "time", half: true }, { key: "serveTo", label: "Served until", type: "time", half: true },
         { key: "photo", label: "Photo", type: "photo" }, { key: "allergens", label: "Allergens (comma separated)" }, { key: "veg", label: "Vegetarian", type: "checkbox" }, { key: "jain", label: "Jain option", type: "checkbox" }]}

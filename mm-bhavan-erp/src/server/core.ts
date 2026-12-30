@@ -12,26 +12,27 @@ export const notFound = (m = "Not found") => new AppError(404, "not_found", m);
 export const conflict = (m: string, code = "conflict") => new AppError(409, code, m);
 
 // ---- Permission matrix (Module 16, default permissions) -------------------------------------------------
-export const MODULES = ["dashboard","pos","floor","orders","collections","delivery","customers","shift","kds","menu","inventory","purchase","production","finance","mis","users","branch","settings"] as const;
+export const MODULES = ["dashboard","pos","floor","orders","collections","delivery","customers","shift","kds","menu","inventory","purchase","production","finance","mis","users","branch","settings","cook"] as const;
 export type Module = (typeof MODULES)[number];
 export type Level = "" | "V" | "E" | "A" | "F";
 export const RANK: Record<Level, number> = { "": 0, V: 1, E: 2, A: 3, F: 4 };
 const row = (s: string): Record<Module, Level> => Object.fromEntries(MODULES.map((m, i) => [m, (s.split(",")[i] ?? "").trim() as Level])) as any;
-//                                       dash pos floor ord coll dlv cust shift kds menu inv pur prod fin mis users branch settings
+//                                       dash pos floor ord coll dlv cust shift kds menu inv pur prod fin mis users branch settings cook
+// kds = watch and supervise the kitchen screen (urgent, bring back). cook = start and finish dishes. Floor or billing staff may call and serve.
 export const DEFAULT_MATRIX: Record<string, Record<Module, Level>> = {
   platform_admin:      row("V,,,,,,,,,,,,,,,F,F,F"),
-  head_office:         row("F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F"),
+  head_office:         row("F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F"),
   franchise_owner:     row("V,V,V,V,V,V,V,V,V,V,V,A,V,V,V,E,V,V"),
   branch_manager:      row("V,A,A,A,A,A,E,A,E,E,A,A,V,,V,V,V,"),
-  cashier:             row(",E,E,E,E,E,E,E,,,,,,,,,,"),
-  captain:             row(",E,E,E,,,V,,,,,,,,,,,"),
-  kitchen:             row(",,,V,,V,,,E,V,V,,E,,,,,"),
+  cashier:             row(",E,E,E,E,E,E,E,V,,,,,,,,,"),
+  captain:             row(",E,E,E,,,V,,V,,,,,,,,,"),
+  kitchen:             row(",,,V,,V,,,E,V,V,,E,,,,,,E"),
   storekeeper:         row(",,,,,,,,,V,E,E,E,,V,,,"),
   purchase_officer:    row(",,,,,,,,,V,V,E,,,V,,,"),
   production_supervisor: row(",,,,,,,,,V,V,,E,,V,,,"),
   accountant:          row("V,V,,V,F,V,V,V,,V,V,E,V,F,V,,,"),
   delivery_rider:      row(",,,V,,E,,,,,,,,,,,,"),
-  auditor:             row("V,V,V,V,V,V,V,V,V,V,V,V,V,V,V,V,V,V"),
+  auditor:             row("V,V,V,V,V,V,V,V,V,V,V,V,V,V,V,V,V,V,V"),
 };
 export const ROLE_META: Record<string, { name: string; level: "platform" | "tenant" | "franchise" | "branch"; disc: number; refund: number; cash: number; approve: boolean }> = {
   platform_admin: { name: "Platform admin", level: "platform", disc: 0, refund: 0, cash: 0, approve: false },

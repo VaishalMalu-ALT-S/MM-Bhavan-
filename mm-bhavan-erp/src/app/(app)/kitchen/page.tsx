@@ -4,14 +4,15 @@ import { Flame, Play, Check, Undo2, BellRing, Volume2, VolumeX } from "lucide-re
 import { rpc, useEvents, useLoad } from "@/lib/api";
 import { Loading, useApp, useAct } from "@/components/kit";
 
-const STATIONS = [{ id: "dosa", l: "Dosa" }, { id: "meals", l: "Meals" }, { id: "beverages", l: "Beverages" }, { id: "sweets", l: "Sweets" }, { id: "pass", l: "Ready to serve" }, { id: "history", l: "Bring back" }];
 const COLOUR: Record<string, string> = { green: "#3DBE7C", amber: "#E5A12B", red: "#E5584F" };
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function Kitchen() {
   const { branchId, can } = useApp();
-  const [station, setStation] = useState("dosa"); const [sound, setSound] = useState(true); const [now, setNow] = useState(Date.now());
-  const tick = station !== "pass" && station !== "history";
+  const [station, setStation] = useState(""); const sections = useLoad<{ id: string; label: string }[]>(branchId ? "kds.stations" : null, { branchId }, [branchId]);
+  const STATIONS = [...(sections.data ?? []).map((x) => ({ id: x.id, l: x.label })), { id: "pass", l: "Ready to serve" }, ...(can("kds", "E") || can("cook", "E") ? [{ id: "history", l: "Bring back" }] : [])];
+  useEffect(() => { if (!station && sections.data) setStation(sections.data[0]?.id ?? "pass"); }, [sections.data, station]); const [sound, setSound] = useState(true); const [now, setNow] = useState(Date.now());
+  const tick = !!station && station !== "pass" && station !== "history";
   const { data: tickets, loading, error, reload } = useLoad<any[]>(branchId && tick ? "kds.tickets" : null, { branchId, station }, [branchId, station]);
   const allday = useLoad<any[]>(branchId && tick ? "kds.allDay" : null, { branchId, station }, [branchId, station]);
   const pass = useLoad<any[]>(branchId && station === "pass" ? "kds.pass" : null, { branchId }, [branchId, station]);
@@ -28,7 +29,7 @@ export default function Kitchen() {
     if (fresh && sound) try { const c = new AudioContext(); const o = c.createOscillator(); const g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.setValueAtTime(0.15, c.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.5); o.start(); o.stop(c.currentTime + 0.5); } catch { /* sound is optional */ }
   }, [tickets, sound]);
   const act = (kotId: string, action: string) => run(async () => { await rpc("kds.act", { kotId, action }); refresh(); }, action === "call" ? "Call sent" : undefined);
-  const canAct = can("kds", "E");
+  const cook = can("cook", "E"); const supervise = can("kds", "E") || cook; const canServe = cook || can("floor", "E") || can("pos", "E") || can("kds", "E");
   return (
     <div className="rounded-3xl p-4 min-h-[calc(100vh-88px)]" style={{ background: "#fff", color: "#15211C", border: "1px solid var(--line)" }}>
       <div className="flex items-center gap-2 mb-4 flex-wrap">
@@ -47,7 +48,7 @@ export default function Kitchen() {
               <div className="flex items-center gap-2 mb-1"><span className="text-[22px] font-extrabold">#{t.no}</span><span className="rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ background: "#fff" }}>{lab}</span></div>
               <div className="font-extrabold text-[15px]" style={{ color: "#B3261E" }}>THIS ORDER IS CANCELLED. STOP COOKING.</div>
               <ul className="mt-2 mb-3 text-[14px]">{live.map((i: any) => <li key={i.id} className="line-through opacity-70">{Number(i.qty)} x {i.name}</li>)}</ul>
-              {canAct && <button className="touch w-full rounded-xl font-bold press" style={{ background: "#B3261E", color: "#fff" }} onClick={() => act(t.id, "dismiss")}>OK, remove it</button>}
+              {cook && <button className="touch w-full rounded-xl font-bold press" style={{ background: "#B3261E", color: "#fff" }} onClick={() => act(t.id, "dismiss")}>OK, remove it</button>}
             </article>;
             const CH: Record<string, string> = { dine_in: "Dine in", takeaway: "Takeaway", own_delivery: "Delivery", swiggy: "Swiggy", zomato: "Zomato" };
             const pill = colour === "red" ? { bg: "#FDECEA", fg: "#B3261E" } : colour === "amber" ? { bg: "#FFF1D6", fg: "#986F2A" } : { bg: "#E3F3EA", fg: "#1B7A4B" };
@@ -68,9 +69,9 @@ export default function Kitchen() {
                 <div><dt className="opacity-60">Dishes ready</dt><dd className="font-bold">{doneCount} of {live.length}</dd></div>
               </dl>
               <ul className="grid gap-2 mb-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>{t.items.map((i: any) => <li key={i.id} className={`flex gap-2 items-start ${i.cancelled ? "line-through opacity-50" : ""}`}><span className="font-extrabold text-[16px] w-6 num">{Number(i.qty)}</span><div className="flex-1 min-w-0"><div className="font-bold text-[15px] leading-tight">{i.name}{i.cancelled && <span className="ml-1 text-[11px] font-extrabold" style={{ color: "#B3261E" }}> (cancelled)</span>}</div>{i.variant && <div className="text-[12px] opacity-75">{i.variant}</div>}{i.notes && <div className="text-[12px] font-bold" style={{ color: "#986F2A" }}>Note: {i.notes}</div>}</div>
-                {i.cancelled ? null : i.status === "ready" || i.status === "served" ? <span className="text-[12px] font-bold px-2 py-0.5 rounded-md" style={{ background: "#E3F3EA", color: "#1B7A4B" }}>Done</span> : canAct && live.length > 1 ? <button className="rounded-md px-2.5 py-1 text-[12px] font-bold press" style={{ border: "1px solid #1B7A4B", color: "#1B7A4B" }} aria-label={`${i.name} is done`} onClick={() => run(async () => { await rpc("kds.act", { itemId: i.id, action: "ready" }); refresh(); })}>Mark done</button> : <span className="text-[12px] font-semibold opacity-60">{i.status === "started" ? "Cooking" : "Waiting"}</span>}</li>)}</ul>
+                {i.cancelled ? null : i.status === "ready" || i.status === "served" ? <span className="text-[12px] font-bold px-2 py-0.5 rounded-md" style={{ background: "#E3F3EA", color: "#1B7A4B" }}>Done</span> : cook && live.length > 1 ? <button className="rounded-md px-2.5 py-1 text-[12px] font-bold press" style={{ border: "1px solid #1B7A4B", color: "#1B7A4B" }} aria-label={`${i.name} is done`} onClick={() => run(async () => { await rpc("kds.act", { itemId: i.id, action: "ready" }); refresh(); })}>Mark done</button> : <span className="text-[12px] font-semibold opacity-60">{i.status === "started" ? "Cooking" : "Waiting"}</span>}</li>)}</ul>
               {t.notes && <div className="text-[12px] mb-3 opacity-80">Order note: {t.notes}</div>}
-              {canAct && <div className="grid gap-2 mt-auto">
+              <div className="grid gap-2 mt-auto">{cook && <>
                 {t.status === "new" ? <button className="touch w-full rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "var(--primary)", color: "#fff" }} onClick={() => act(t.id, "start")}><Play size={15} />Start cooking</button>
                   : <button className="touch w-full rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "var(--primary)", color: "#fff" }} onClick={() => act(t.id, "ready")}><Check size={16} />Everything is ready</button>}
                 <div className="grid grid-cols-2 gap-2">
@@ -79,8 +80,11 @@ export default function Kitchen() {
                   {t.mine && <button className="touch rounded-xl font-bold press" style={{ background: "#fff", border: "1px solid var(--line)" }} onClick={() => act(t.id, "release")}>Leave it</button>}
                   {t.status === "new" ? <button className="touch rounded-xl font-bold press" style={{ background: "#fff", border: "1px solid var(--line)" }} onClick={() => act(t.id, "ready")}>Already done</button> : <span />}
                 </div>
-                {!t.rush && <button className="touch w-full rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "#FDECE3", color: "#C2410C" }} onClick={() => act(t.id, "rush")}><Flame size={15} />Make urgent</button>}
-              </div>}
+                </>}
+                {!cook && <div className="t-small text-center py-1">{t.takenName ? `${t.takenName} is cooking this.` : "Waiting for the kitchen staff to start."}</div>}
+                {!cook && supervise && t.takenBy && <button className="touch w-full rounded-xl font-bold press" style={{ background: "#fff", border: "1px solid var(--line)" }} onClick={() => act(t.id, "release")}>Free this order for another cook</button>}
+                {supervise && !t.rush && <button className="touch w-full rounded-xl font-bold flex items-center justify-center gap-1 press" style={{ background: "#FDECE3", color: "#C2410C" }} onClick={() => act(t.id, "rush")}><Flame size={15} />Make urgent</button>}
+              </div>
             </article>;
           })}
         </div>)}
@@ -89,9 +93,9 @@ export default function Kitchen() {
           <div className="flex items-center gap-2"><BellRing size={18} style={{ color: "#1B7A4B" }} /><span className="t-h3">{p.table_name ? `Table ${p.table_name}` : `Token ${p.token_no}`}</span><span className="ml-auto text-[13px] font-bold num" style={{ color: mins >= 5 ? "#986F2A" : "#1B7A4B" }}>{mins} min</span></div>
           <div className="opacity-75 text-[13px] mt-1">{p.station} order #{p.no} is ready{p.guest ? ` for ${p.guest}` : ""}</div>
           {p.call_count > 0 && <div className="t-small mt-1">Called {p.call_count} {p.call_count === 1 ? "time" : "times"}</div>}
-          {canAct && <div className="grid grid-cols-2 gap-2 mt-3"><button className="touch rounded-xl font-bold press" style={{ background: "#fff", border: "1px solid var(--line)" }} onClick={() => act(p.id, "call")}>{p.table_name ? "Call waiter" : "Call guest"}</button><button className="touch rounded-xl font-bold press" style={{ background: "var(--primary)", color: "#fff" }} onClick={() => act(p.id, "serve")}>{p.table_name ? "Served to table" : "Given to guest"}</button></div>}</div>; })}</div>)}
+          {canServe && <div className="grid grid-cols-2 gap-2 mt-3"><button className="touch rounded-xl font-bold press" style={{ background: "#fff", border: "1px solid var(--line)" }} onClick={() => act(p.id, "call")}>{p.table_name ? "Call waiter" : "Call guest"}</button><button className="touch rounded-xl font-bold press" style={{ background: "var(--primary)", color: "#fff" }} onClick={() => act(p.id, "serve")}>{p.table_name ? "Served to table" : "Given to guest"}</button></div>}</div>; })}</div>)}
       {station === "history" && (hist.loading && !hist.data ? <Loading /> : !hist.data?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">Nothing to bring back yet</div><p className="mt-1">Orders finished today that are not paid yet show here, in case one was marked done by mistake.</p></div> :
-        <div className="grid gap-3 max-w-3xl">{hist.data.map((h) => <div key={h.id} className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "#F4F6F5" }}><span className="font-extrabold text-[18px]">#{h.no}</span><span className="text-[12px] font-bold rounded-full px-2 py-0.5" style={{ background: "#EEF2F0" }}>{h.station}{h.table_name ? `, Table ${h.table_name}` : h.token_no ? `, Token ${h.token_no}` : ""}</span><span className="flex-1 text-[13px]">{h.items}</span>{canAct && <button className="touch rounded-xl px-4 font-bold flex items-center gap-1 press" style={{ background: "#EEF2F0" }} onClick={() => act(h.id, "recall")}><Undo2 size={15} />Bring back</button>}</div>)}</div>)}
+        <div className="grid gap-3 max-w-3xl">{hist.data.map((h) => <div key={h.id} className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "#F4F6F5" }}><span className="font-extrabold text-[18px]">#{h.no}</span><span className="text-[12px] font-bold rounded-full px-2 py-0.5" style={{ background: "#EEF2F0" }}>{h.station}{h.table_name ? `, Table ${h.table_name}` : h.token_no ? `, Token ${h.token_no}` : ""}</span><span className="flex-1 text-[13px]">{h.items}</span>{supervise && <button className="touch rounded-xl px-4 font-bold flex items-center gap-1 press" style={{ background: "#EEF2F0" }} onClick={() => act(h.id, "recall")}><Undo2 size={15} />Bring back</button>}</div>)}</div>)}
     </div>
   );
 }

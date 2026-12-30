@@ -6,7 +6,7 @@ import { Busy, Confirm, DataTable, FormDialog, Loading, Modal, Pill, Seg, useApp
 import { PageHeader } from "@/components/ui";
 
 const LEVELS = [["", "None"], ["V", "View"], ["E", "Edit"], ["A", "Approve"], ["F", "Full"]] as const;
-const MOD_LABEL: Record<string, string> = { dashboard: "Dashboard", pos: "Billing", floor: "Tables", orders: "Orders", collections: "Collections", delivery: "Delivery", customers: "Customers", shift: "Shift", kds: "Kitchen display", menu: "Menu", inventory: "Inventory", purchase: "Purchase", production: "Production", finance: "Finance", mis: "Reports", users: "Users and roles", branch: "Branches", settings: "Settings" };
+const MOD_LABEL: Record<string, string> = { dashboard: "Dashboard", pos: "Billing", floor: "Tables", orders: "Orders", collections: "Collections", delivery: "Delivery", customers: "Customers", shift: "Shift", kds: "Kitchen screen (watch and manage)", cook: "Cook (start and finish dishes)", menu: "Menu", inventory: "Inventory", purchase: "Purchase", production: "Production", finance: "Finance", mis: "Reports", users: "Users and roles", branch: "Branches", settings: "Settings" };
 
 export default function Users() {
   const { can, me, toast, branchId } = useApp();

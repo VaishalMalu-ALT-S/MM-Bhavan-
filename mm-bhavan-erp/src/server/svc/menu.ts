@@ -1,4 +1,5 @@
 // Menu & Recipes (Module 10) and Inventory (Module 11).
+import { stationSlug, kitchenStations } from "./ops.ts";
 import type { Db } from "../db.ts";
 import { audit, require as perm, requireApproval, levelFor, RANK, AppError, scopeBranches, assertBranch, type Session } from "../core.ts";
 import { weightedAvg } from "../../lib/billing.ts";
@@ -29,7 +30,8 @@ export type ItemIn = { id?: string; categoryId?: string; shortCode: string; name
 export async function saveItem(db: Db, s: Session, a: ItemIn) {
   return db.tx(async (tx) => {
     need(a.shortCode?.trim() && a.nameEn?.trim(), "Enter a short code and a name");
-    need(["dosa", "meals", "beverages", "sweets", "none"].includes(a.station ?? "meals"), "Unknown station");
+    a.station = a.station ? stationSlug(a.station) || "meals" : "meals";
+    need(a.station === "none" || /^[a-z0-9][a-z0-9_-]{1,23}$/.test(a.station), "Kitchen section can use letters and numbers only");
     need((a.taxRate ?? 5) >= 0 && (a.taxRate ?? 5) <= 28, "Tax rate looks wrong");
     need(!a.serveFrom || /^\d\d:\d\d/.test(a.serveFrom), "Serving time must be HH:MM");
     const lvl = levelFor(s, "menu");
@@ -321,3 +323,5 @@ export async function setPhoto(db: Db, s: Session, a: { itemId: string; photo: s
   await audit(db, s, { action: "menu_photo", entity: "menu_item", entityId: a.itemId, old: { photo: it.photo }, next: { photo: a.photo } });
   return { ok: true };
 }
+
+export async function stations(db: Db, s: Session) { perm(s, "menu", "V"); return kitchenStations(db, s.tenantId); }

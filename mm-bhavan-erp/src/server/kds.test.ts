@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { testDb, type Db } from "./db.ts";
 import { seed, SEED_LOGINS } from "./seed.ts";
 import { signInPin, loadSession, type Session } from "./core.ts";
-import { saveOrder, sendKot } from "./svc/orders.ts";
+import { saveOrder, sendKot, generateBill, payOrder } from "./svc/orders.ts";
 import * as ops from "./svc/ops.ts";
 
 let db: Db; let B: string, C: string; const I: Record<string, string> = {};
@@ -63,4 +63,51 @@ test("recall only works on a finished ticket of an unpaid order, and is listed f
   await db.query("update orders set status='refunded' where id=$1", [order.id]);
   assert.ok(!(await ops.kdsHistory(db, k, B)).some((h: any) => h.id === t.id));
   await rejects(ops.kdsAction(db, k, { kotId: t.id, action: "recall" }), "order_closed");
+});
+
+test("RBAC: a manager supervises but cannot cook; floor staff can serve but not cook", async () => {
+  const { k, t } = await ticket();
+  const mgr = await pin("BM1"); const cashier = await pin("C1");
+  await rejects(ops.kdsAction(db, mgr, { kotId: t.id, action: "start" }), "forbidden");
+  await rejects(ops.kdsAction(db, mgr, { kotId: t.id, action: "ready" }), "forbidden");
+  await ops.kdsAction(db, mgr, { kotId: t.id, action: "rush" });                 // supervising is allowed
+  await ops.kdsAction(db, k, { kotId: t.id, action: "take" });
+  await ops.kdsAction(db, mgr, { kotId: t.id, action: "release" });               // a manager can free a stuck order
+  assert.equal((await db.query("select taken_by from kots where id=$1", [t.id]))[0].taken_by, null);
+  await rejects(ops.kdsAction(db, cashier, { kotId: t.id, action: "rush" }), "forbidden");
+  await rejects(ops.kdsAction(db, cashier, { kotId: t.id, action: "ready" }), "forbidden");
+  await ops.kdsAction(db, k, { kotId: t.id, action: "ready" });
+  await ops.kdsAction(db, cashier, { kotId: t.id, action: "serve" });             // billing staff hand the food over
+  assert.equal((await db.query("select status from kots where id=$1", [t.id]))[0].status, "served");
+});
+
+test("kitchen sections come from the menu, so a new section appears without code changes", async () => {
+  const m = await pin("BM1");
+  const before = (await ops.stationList(db, m, B)).map((x: any) => x.id);
+  await db.query("update menu_items set station='tandoor' where id=$1", [I["MD"]]);
+  const after = (await ops.stationList(db, m, B)).map((x: any) => x.id);
+  assert.ok(after.includes("tandoor") && !before.includes("tandoor"));
+  await rejects(ops.kdsTickets(db, m, B, "bad station!"), "bad_station");
+});
+
+test("whole dine-in journey: order, kitchen, serve, bill, pay, table needs cleaning", async () => {
+  const c = await pin("C1"); const k = await pin("K1"); const cp = await pin("CP1");
+  const tbl = (await db.query("select id from dining_tables where branch_id=$1 and status='free' order by name limit 1", [B]))[0];
+  assert.ok(tbl, "a free table");
+  const { order } = await saveOrder(db, c, { branchId: B, counterId: C, channel: "dine_in", tableId: tbl.id, covers: 2, lines: [{ itemId: I["MD"], qty: 2 }] } as any);
+  await sendKot(db, c, order.id);
+  assert.equal((await db.query("select status from dining_tables where id=$1", [tbl.id]))[0].status, "ordered");
+  const st = (await db.query("select station from order_items where order_id=$1", [order.id]))[0].station;
+  const t = (await ops.kdsTickets(db, k, B, st)).find((x: any) => x.orderId === order.id)!;
+  await ops.kdsAction(db, k, { kotId: t.id, action: "take" });
+  await ops.kdsAction(db, k, { kotId: t.id, action: "start" });
+  await ops.kdsAction(db, k, { kotId: t.id, action: "ready" });
+  assert.ok((await ops.passScreen(db, cp, B)).some((p: any) => p.id === t.id));            // the waiter sees it at the pass
+  await ops.kdsAction(db, cp, { kotId: t.id, action: "serve" });
+  assert.equal((await db.query("select status from orders where id=$1", [order.id]))[0].status, "served");
+  assert.equal((await db.query("select status from dining_tables where id=$1", [tbl.id]))[0].status, "served");
+  const b = await generateBill(db, c, order.id);
+  await payOrder(db, c, order.id, [{ mode: "cash", amount: (b as any).total ?? (b as any).order?.total }] as any);
+  assert.equal((await db.query("select status from orders where id=$1", [order.id]))[0].status, "paid");
+  assert.equal((await db.query("select status from dining_tables where id=$1", [tbl.id]))[0].status, "needs_cleaning");
 });

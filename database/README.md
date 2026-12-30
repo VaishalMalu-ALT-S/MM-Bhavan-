@@ -41,3 +41,4 @@ Bills, refunds, credit notes, payments and audit rows are kept 8 years. Customer
 `007_crud.sql` lets a wrong expense be voided with a reason instead of erased. Run it after `006_notify.sql`.
 `008_kds.sql` adds who-took-a-ticket and call tracking for the kitchen screen. Run it after `007_crud.sql`.
 `009_kds_manager.sql` lets branch managers act on the kitchen screen, not only view it.
+`010_cook_role.sql` separates cooking from supervising in the kitchen and lets kitchen sections be any name.

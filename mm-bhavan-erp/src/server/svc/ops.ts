@@ -1,6 +1,6 @@
 // Floor and tables (Module 3), Kitchen Display (Module 9), offline bill blocks and sync (AC-POS-02).
 import type { Db } from "../db.ts";
-import { audit, require as perm, assertBranch, type Session } from "../core.ts";
+import { audit, require as perm, assertBranch, levelFor, RANK, denied, type Session, type Module } from "../core.ts";
 import { ticketColour, financialYear } from "../../lib/billing.ts";
 import { publish } from "../bus.ts";
 import { q1, need, bad, conflict, notFound, loadTenant, loadBranch, AppError } from "./common.ts";
@@ -55,10 +55,23 @@ export async function assignCaptain(db: Db, s: Session, tableId: string, captain
   return { ok: true };
 }
 // ---------------------------------------------------------------- kitchen
-const STATION_OK = ["dosa", "meals", "beverages", "sweets"];
+const SLUG = /^[a-z0-9][a-z0-9_-]{1,23}$/;
+export const stationSlug = (v: string) => String(v ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24);
+const titleOf = (k: string) => k.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+/** Kitchen sections come from the menu and the registered kitchen screens, not from a fixed list. */
+export async function kitchenStations(db: Db, tenantId: string) {
+  const rows = await db.query(`select station from (select station from menu_items where tenant_id=$1
+      union select station from devices where tenant_id=$1 and kind='kds' and station is not null) x where station is not null and station<>'none' group by station order by station`, [tenantId]);
+  return rows.map((r) => ({ id: r.station as string, label: titleOf(r.station) }));
+}
+export async function stationList(db: Db, s: Session, branchId: string) { perm(s, "kds", "V", branchId); return kitchenStations(db, s.tenantId); }
+/** True when any one of the listed permissions is held. */
+function anyPerm(s: Session, branch: string, opts: [Module, "V" | "E"][], msg: string) {
+  if (!opts.some(([m, l]) => RANK[levelFor(s, m, branch)] >= RANK[l])) throw denied(msg);
+}
 export async function kdsTickets(db: Db, s: Session, branchId: string, station: string) {
   perm(s, "kds", "V", branchId);
-  need(STATION_OK.includes(station), "Unknown station", "bad_station");
+  need(SLUG.test(station ?? ""), "Unknown kitchen section", "bad_station");
   // Live tickets, plus tickets of orders cancelled while cooking until the cook acknowledges (BR-KDS-02: stop cooking).
   const kots = await db.query(`select k.*, o.token_no, o.channel, o.table_id, o.status order_status, t.name table_name, o.notes order_notes, u.name taken_name,
        exists (select 1 from kots e where e.order_id=k.order_id and e.created_at < k.created_at) follow_up
@@ -106,7 +119,11 @@ export async function kdsAction(db: Db, s: Session, a: { kotId?: string; itemId?
     const kotId = a.kotId ?? (await q1(tx, "select kot_id from order_items where id=$1 and tenant_id=$2", [a.itemId, s.tenantId]))?.kot_id;
     const k = await q1(tx, "select * from kots where id=$1 and tenant_id=$2 for update", [kotId, s.tenantId]);
     if (!k) throw notFound("Order not found in the kitchen");
-    perm(s, "kds", "E", k.branch_id);
+    const COOK = "Only kitchen staff can start or finish dishes. Managers can mark an order urgent or bring it back.";
+    const FLOOR = "Only kitchen, floor or billing staff can do this";
+    if (["take", "start", "ready", "dismiss"].includes(a.action)) anyPerm(s, k.branch_id, [["cook", "E"]], COOK);
+    else if (["serve", "call"].includes(a.action)) anyPerm(s, k.branch_id, [["cook", "E"], ["floor", "E"], ["pos", "E"], ["kds", "E"]], FLOOR);
+    else anyPerm(s, k.branch_id, [["cook", "E"], ["kds", "E"]], "Only a kitchen supervisor can do this");   // urgent, free up, bring back
     const o = await q1(tx, "select * from orders where id=$1", [k.order_id]);
     if (a.action === "dismiss") { await tx.query("update kots set ack_cancel=true where id=$1", [kotId]); return { status: k.status }; }
     need(o.status !== "cancelled", "This order was cancelled. Stop cooking and remove it from the screen.", "order_cancelled");
