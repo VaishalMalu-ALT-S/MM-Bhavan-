@@ -55,7 +55,8 @@ export default function Pos() {
   useEffect(() => { if (counterId && navigator.onLine) ensureBlock(counterId).catch(() => {}); }, [counterId]);
   const loadTables = useCallback(() => { if (branchId && navigator.onLine) rpc("floor.state", { branchId }).then((f) => setTables(f.tables ?? [])).catch(() => {}); }, [branchId]);
   useEffect(loadTables, [loadTables]);
-  const loadHeld = useCallback(() => { if (branchId && navigator.onLine && can("orders")) rpc("order.list", { branchId, heldOnly: true }).then(setHeld).catch(() => {}); }, [branchId, can]);
+  const [openOrders, setOpenOrders] = useState<any[]>([]);
+  const loadHeld = useCallback(() => { if (branchId && navigator.onLine && can("orders")) { rpc("order.list", { branchId, heldOnly: true }).then(setHeld).catch(() => {}); rpc("order.list", { branchId, openOnly: true }).then(setOpenOrders).catch(() => {}); } }, [branchId, can]);
   useEffect(loadHeld, [loadHeld]);
 
   // open an existing order from the floor or orders screen
@@ -100,7 +101,7 @@ export default function Pos() {
   function tap(it: Item) { const vs = variantsOf(it.id); if (vs.length) setVariantFor(it); else add(it); }
   const setQty = (k: string, d: number) => setLines((ls) => ls.flatMap((l) => (l.key !== k ? [l] : l.sent ? [l] : l.qty + d <= 0 ? [] : [{ ...l, qty: l.qty + d }])));
 
-  function reset() { setLines([]); setOrderId(null); setOrderInfo(null); setDisc(0); setRedeem(0); setPhone(""); setCust(null); setZone(""); setAddress(""); setRemoveSvc(false); setTableId(""); setReceipt(null); loadTables(); loadHeld(); }
+  function reset(keepReceipt = false) { setLines([]); setOrderId(null); setOrderInfo(null); setDisc(0); setRedeem(0); setPhone(""); setCust(null); setZone(""); setAddress(""); setRemoveSvc(false); setTableId(""); if (!keepReceipt) setReceipt(null); loadTables(); loadHeld(); }
 
   async function lookup() {
     if (!/^[6-9]\d{9}$/.test(phone)) return toast("Enter a 10 digit mobile number", "err");
@@ -249,9 +250,11 @@ export default function Pos() {
         <div className="grid grid-cols-2 gap-2 mt-4">
           <Busy className="btn touch justify-center press" busy={busy} disabled={!unsent || !!noShift || !online} onClick={() => fire(false)}><UtensilsCrossed size={15} />Send to kitchen</Busy>
           <Busy className="btn btn-primary touch justify-center press" busy={busy} disabled={!lines.length || !!noShift} onClick={billAndPay}><Receipt size={15} />Take payment</Busy>
-          <button className="btn touch justify-center press" disabled={!lines.length || busy || !online} onClick={hold}><Pause size={15} />Save for later</button>
+          {orderId && lines.some((l) => l.sent) ? <button className="btn touch justify-center press" disabled={busy || unsent > 0} title={unsent > 0 ? "Send the new items to the kitchen first" : "Keep this order open and start a new one"} onClick={() => { toast("Order kept open. You can find it under Open orders."); reset(); }}><Plus size={15} />New order</button>
+          : <button className="btn touch justify-center press" disabled={!lines.length || busy || !online} onClick={hold}><Pause size={15} />Save for later</button>}
           <button className="btn touch justify-center press" disabled={!lines.length && !orderId} onClick={async () => { if (orderId) { const r = await guarded("order.cancel", { orderId, reason: "Cancelled at counter" }, "Cancel this order"); if (!r) return; } reset(); }}>{orderId ? "Cancel order" : "Clear order"}</button>
         </div>
+        {openOrders.filter((o) => o.id !== orderId).length > 0 && <div className="mt-3"><div className="t-caption mb-1">OPEN ORDERS (NOT PAID YET)</div><div className="flex flex-wrap gap-2">{openOrders.filter((o) => o.id !== orderId).map((o) => <button key={o.id} className="chip press" onClick={() => openOrder(o.id)}>{o.table_name ? `Table ${o.table_name}` : o.token_no ? `Token ${o.token_no}` : "Order"} · {inr(o.total)} · {o.status === "ready" ? "Ready" : o.status === "served" ? "Served" : o.status === "billed" ? "Bill ready" : "In kitchen"}</button>)}</div></div>}
         {held.length > 0 && <div className="mt-3"><div className="t-caption mb-1">SAVED FOR LATER</div><div className="flex flex-wrap gap-2">{held.map((h) => <button key={h.id} className="chip press" onClick={async () => { await rpc("order.hold", { orderId: h.id, hold: false }); openOrder(h.id); }}>{h.token_no ? `Token ${h.token_no}` : h.table_name} · {inr(h.total)}</button>)}</div></div>}
       </aside>
 
@@ -265,7 +268,7 @@ export default function Pos() {
           setReceipt({ order: ord, items: cartLines.map((l) => ({ name: l.name ?? l.it?.name_en, name_ta: l.it?.name_ta, qty: l.qty, rate: l.rate ?? ((l.it?.price ?? 0) + l.vs.reduce((s, v) => s + v.price_delta, 0)), sac: "9963", notes: l.notes })), payments: pays.map((p: any) => ({ ...p, status: "confirmed" })), branch: { name: branch?.name ?? "", address: branch?.address ?? "", gstin: branch?.gstin ?? null, fssai_no: branch?.fssai_no ?? null, tax_regime: regime }, header: catalog.tenant.bill_header, footer: catalog.tenant.bill_footer, billLangs: branch?.bill_langs ?? "en", brand: me.brand?.app_name, upiVpa: null });
           setPayOpen(false); toast(`Saved offline as ${q.billNo}. It will sync when you are back online.`);
         }}
-        onPaid={async (r) => { setPayOpen(false); if (r.order?.status === "paid") { await showReceipt(r.order.id); } else toast("UPI payment is waiting for confirmation. Confirm it in Orders once the money shows in the bank app."); reset(); }} />}
+        onPaid={async (r) => { setPayOpen(false); if (r.order?.status === "paid") { await showReceipt(r.order.id); reset(true); } else { toast("UPI payment is waiting for confirmation. Confirm it in Orders once the money shows in the bank app."); reset(); } }} />}
       {receipt && <ReceiptDialog data={receipt} onClose={() => { setReceipt(null); }} />}
     </div>
   );

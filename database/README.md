@@ -42,3 +42,4 @@ Bills, refunds, credit notes, payments and audit rows are kept 8 years. Customer
 `008_kds.sql` adds who-took-a-ticket and call tracking for the kitchen screen. Run it after `007_crud.sql`.
 `009_kds_manager.sql` lets branch managers act on the kitchen screen, not only view it.
 `010_cook_role.sql` separates cooking from supervising in the kitchen and lets kitchen sections be any name.
+`011_supabase_security.sql` turns on row level security and removes browser access, so Supabase's public API cannot read the tables. `supabase_all.sql` is every file above in one script, built by `npm run sql:bundle`. For Supabase paste that one file and run it once, then run `npm run bootstrap`.

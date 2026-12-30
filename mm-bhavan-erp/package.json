@@ -9,8 +9,9 @@
     "lint": "eslint",
     "test": "node --no-warnings --experimental-strip-types --test src/lib/billing.test.ts",
     "seed": "node --no-warnings --experimental-strip-types src/server/seed.cli.ts",
-    "test:server": "node --no-warnings --experimental-strip-types --test src/server/erp.test.ts src/server/erp2.test.ts src/server/smoke.test.ts src/server/pages.test.ts src/server/accept.test.ts src/server/seating.test.ts src/server/layout.test.ts src/server/waitlist.test.ts src/server/notify.test.ts src/server/crud.test.ts src/server/kds.test.ts",
+    "test:server": "node --no-warnings --experimental-strip-types --test src/server/erp.test.ts src/server/erp2.test.ts src/server/smoke.test.ts src/server/pages.test.ts src/server/accept.test.ts src/server/seating.test.ts src/server/layout.test.ts src/server/waitlist.test.ts src/server/notify.test.ts src/server/crud.test.ts src/server/kds.test.ts src/server/bundle.test.ts",
     "typecheck": "tsc --noEmit -p .",
+    "sql:bundle": "node scripts/bundle-sql.mjs",
     "matrix": "node scripts/matrix.mjs",
     "bootstrap": "node --no-warnings --experimental-strip-types src/server/bootstrap.cli.ts"
   },
