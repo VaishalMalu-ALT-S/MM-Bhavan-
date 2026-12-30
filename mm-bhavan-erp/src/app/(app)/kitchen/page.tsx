@@ -10,7 +10,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 export default function Kitchen() {
   const { branchId, can } = useApp();
   const [station, setStation] = useState(""); const sections = useLoad<{ id: string; label: string }[]>(branchId ? "kds.stations" : null, { branchId }, [branchId]);
-  const STATIONS = [...(sections.data ?? []).map((x) => ({ id: x.id, l: x.label })), { id: "pass", l: "Ready to serve" }, ...(can("kds", "E") || can("cook", "E") ? [{ id: "history", l: "Bring back" }] : [])];
+  const STATIONS = [...(sections.data ?? []).map((x: any) => ({ id: x.id, l: x.waiting ? `${x.label} (${x.waiting})` : x.label })), { id: "pass", l: "Ready to serve" }, ...(can("kds", "E") || can("cook", "E") ? [{ id: "history", l: "Bring back" }] : [])];
   useEffect(() => { if (!station && sections.data) setStation(sections.data[0]?.id ?? "pass"); }, [sections.data, station]); const [sound, setSound] = useState(true); const [now, setNow] = useState(Date.now());
   const tick = !!station && station !== "pass" && station !== "history";
   const { data: tickets, loading, error, reload } = useLoad<any[]>(branchId && tick ? "kds.tickets" : null, { branchId, station }, [branchId, station]);
@@ -31,15 +31,16 @@ export default function Kitchen() {
   const act = (kotId: string, action: string) => run(async () => { await rpc("kds.act", { kotId, action }); refresh(); }, action === "call" ? "Call sent" : undefined);
   const cook = can("cook", "E"); const supervise = can("kds", "E") || cook; const canServe = cook || can("floor", "E") || can("pos", "E") || can("kds", "E");
   return (
-    <div className="rounded-3xl p-4 min-h-[calc(100vh-88px)]" style={{ background: "#fff", color: "#15211C", border: "1px solid var(--line)" }}>
-      <div className="flex items-center gap-2 mb-4 flex-wrap">
-        {STATIONS.map((s) => <button key={s.id} className="touch rounded-full px-5 font-bold press" style={{ background: station === s.id ? "var(--primary)" : "#EEF2F0", color: station === s.id ? "#fff" : "#3E4C45" }} onClick={() => setStation(s.id)}>{s.l}</button>)}
-        <span className="flex-1" />
-        {tick && allday.data && <div className="flex gap-2 flex-wrap">{allday.data.slice(0, 6).map((a) => <span key={a.name} className="rounded-full px-3 py-1.5 text-[13px] font-bold" style={{ background: "#EEF2F0" }}>{a.qty} {a.name}</span>)}</div>}
-        <button className="touch rounded-full px-3 press" style={{ background: "#F4F6F5" }} onClick={() => setSound(!sound)} aria-label={sound ? "Mute" : "Unmute"}>{sound ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+    <div className="sm:rounded-3xl p-0 sm:p-4 min-h-[calc(100vh-88px)] sm:border" style={{ background: "#fff", color: "#15211C", borderColor: "var(--line)" }}>
+      <div className="flex items-center gap-2 mb-3">
+        <div className="flex gap-2 overflow-x-auto flex-1 min-w-0 pb-1" style={{ scrollbarWidth: "none" }} role="tablist">
+          {STATIONS.map((s) => <button key={s.id} role="tab" aria-selected={station === s.id} className="touch rounded-full px-5 font-bold press shrink-0" style={{ background: station === s.id ? "var(--primary)" : "#EEF2F0", color: station === s.id ? "#fff" : "#3E4C45" }} onClick={() => setStation(s.id)}>{s.l}</button>)}
+        </div>
+        <button className="touch rounded-full px-3 press shrink-0" style={{ background: "#F4F6F5" }} onClick={() => setSound(!sound)} aria-label={sound ? "Mute" : "Unmute"}>{sound ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
       </div>
+      {tick && !!allday.data?.length && <div className="flex gap-2 overflow-x-auto mb-3 pb-1" style={{ scrollbarWidth: "none" }}><span className="text-[12px] font-semibold opacity-60 self-center shrink-0">Still to cook:</span>{allday.data.slice(0, 8).map((a) => <span key={a.name} className="rounded-full px-3 py-1.5 text-[13px] font-bold shrink-0" style={{ background: "#EEF2F0" }}>{a.qty} {a.name}</span>)}</div>}
       {tick && (loading && !tickets ? <Loading /> : error && !tickets ? <Loading error={error} retry={reload} /> : !tickets?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">No orders waiting here</div><p className="mt-1">New orders appear here the moment they are sent.</p></div> :
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(270px,1fr))" }}>
+        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,270px),1fr))" }}>
           {tickets.map((t) => {
             const age = t.ageSecs + Math.floor((now - loaded) / 1000); const colour = age > t.targetSecs ? "red" : age > t.targetSecs * 0.7 ? "amber" : "green";
             const live = t.items.filter((i: any) => !i.cancelled); const allReady = live.length > 0 && live.every((i: any) => i.status === "ready" || i.status === "served");
@@ -89,7 +90,7 @@ export default function Kitchen() {
           })}
         </div>)}
       {station === "pass" && (pass.loading && !pass.data ? <Loading /> : !pass.data?.length ? <div className="text-center py-24 opacity-70"><div className="t-h2">Nothing is waiting to be served</div><p className="mt-1">Finished orders show here until they reach the guest.</p></div> :
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(250px,1fr))" }}>{pass.data.map((p) => { const mins = Math.max(0, Math.floor((now - new Date(p.ready_at).getTime()) / 60000)); return <div key={p.id} className="rounded-2xl p-4" style={{ background: mins >= 5 ? "#FFF6E0" : "#F4F6F5", border: "1px solid var(--line)" }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,250px),1fr))" }}>{pass.data.map((p) => { const mins = Math.max(0, Math.floor((now - new Date(p.ready_at).getTime()) / 60000)); return <div key={p.id} className="rounded-2xl p-4" style={{ background: mins >= 5 ? "#FFF6E0" : "#F4F6F5", border: "1px solid var(--line)" }}>
           <div className="flex items-center gap-2"><BellRing size={18} style={{ color: "#1B7A4B" }} /><span className="t-h3">{p.table_name ? `Table ${p.table_name}` : `Token ${p.token_no}`}</span><span className="ml-auto text-[13px] font-bold num" style={{ color: mins >= 5 ? "#986F2A" : "#1B7A4B" }}>{mins} min</span></div>
           <div className="opacity-75 text-[13px] mt-1">{p.station} order #{p.no} is ready{p.guest ? ` for ${p.guest}` : ""}</div>
           {p.call_count > 0 && <div className="t-small mt-1">Called {p.call_count} {p.call_count === 1 ? "time" : "times"}</div>}

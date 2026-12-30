@@ -64,7 +64,14 @@ export async function kitchenStations(db: Db, tenantId: string) {
       union select station from devices where tenant_id=$1 and kind='kds' and station is not null) x where station is not null and station<>'none' group by station order by station`, [tenantId]);
   return rows.map((r) => ({ id: r.station as string, label: titleOf(r.station) }));
 }
-export async function stationList(db: Db, s: Session, branchId: string) { perm(s, "kds", "V", branchId); return kitchenStations(db, s.tenantId); }
+/** Sections for one branch's screen. The busiest section comes first so the screen opens where the work is. */
+export async function stationList(db: Db, s: Session, branchId: string) {
+  perm(s, "kds", "V", branchId);
+  const [all, busy] = await Promise.all([kitchenStations(db, s.tenantId),
+    db.query("select k.station, count(*)::int n from kots k join orders o on o.id=k.order_id where k.branch_id=$1 and k.status in ('new','started') and o.status<>'cancelled' group by k.station", [branchId])]);
+  const n = (id: string) => busy.find((b) => b.station === id)?.n ?? 0;
+  return all.map((x) => ({ ...x, waiting: n(x.id) })).sort((p, q) => q.waiting - p.waiting || p.label.localeCompare(q.label));
+}
 /** True when any one of the listed permissions is held. */
 function anyPerm(s: Session, branch: string, opts: [Module, "V" | "E"][], msg: string) {
   if (!opts.some(([m, l]) => RANK[levelFor(s, m, branch)] >= RANK[l])) throw denied(msg);
