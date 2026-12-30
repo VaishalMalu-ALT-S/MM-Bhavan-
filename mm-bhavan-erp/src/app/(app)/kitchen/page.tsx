@@ -21,7 +21,7 @@ export default function Kitchen() {
   const { run } = useAct();
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
   useEffect(() => { setLoaded(Date.now()); }, [tickets]);
-  const refresh = () => { reload(); allday.reload(); pass.reload(); hist.reload(); };
+  const refresh = () => { sections.reload(); reload(); allday.reload(); pass.reload(); hist.reload(); };
   useEvents(["kot", "order"], refresh);
   useEffect(() => { // chime for each ticket that is new to this screen
     if (!tickets) return; let fresh = false;

@@ -38,7 +38,11 @@ export function useLoad<T = any>(action: string | null, body: any = {}, deps: an
   return { data, error, loading, reload, setData };
 }
 
-/** Realtime: calls fn whenever the server publishes one of these event types for the signed-in branches. */
+const REFRESH_MS = 8000;
+
+/** Realtime: calls fn whenever the server publishes one of these event types for the signed-in branches.
+ *  fn("refresh", {}) also runs every few seconds and when the screen is opened again, because live events
+ *  do not cross server copies (as on Vercel). */
 export function useEvents(types: string[], fn: (type: string, data: any) => void) {
   const f = useRef(fn); f.current = fn;
   const key = types.join(",");
@@ -50,7 +54,10 @@ export function useEvents(types: string[], fn: (type: string, data: any) => void
       es.onerror = () => { es?.close(); if (!dead) setTimeout(open, 3000); };
     };
     open();
-    return () => { dead = true; es?.close(); };
+    const tick = () => { if (document.visibilityState === "visible" && navigator.onLine) f.current("refresh", {}); };
+    const iv = setInterval(tick, REFRESH_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => { dead = true; es?.close(); clearInterval(iv); document.removeEventListener("visibilitychange", tick); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Minus, Plus, Search, X, Printer, UtensilsCrossed, ShoppingBag, Bike, Pause, Receipt, StickyNote, UserRound, TriangleAlert, Banknote, Smartphone, CreditCard, Wallet, BookUser, CheckCircle2 } from "lucide-react";
 import QRCode from "qrcode";
-import { ApiError, inr, rpc, useLoad } from "@/lib/api";
+import { ApiError, inr, rpc, useEvents, useLoad } from "@/lib/api";
 import { useApp, Modal, Busy, Loading, Pill, Empty } from "@/components/kit";
 import Dish from "@/components/Dish";
 import { uploadPhoto } from "@/components/PhotoPicker";
@@ -57,6 +57,7 @@ export default function Pos() {
   useEffect(loadTables, [loadTables]);
   const [openOrders, setOpenOrders] = useState<any[]>([]);
   const loadHeld = useCallback(() => { if (branchId && navigator.onLine && can("orders")) { rpc("order.list", { branchId, heldOnly: true }).then(setHeld).catch(() => {}); rpc("order.list", { branchId, openOnly: true }).then(setOpenOrders).catch(() => {}); } }, [branchId, can]);
+  useEvents(["order", "kot"], loadHeld);   // keep the open and saved order lists current
   useEffect(loadHeld, [loadHeld]);
 
   // open an existing order from the floor or orders screen

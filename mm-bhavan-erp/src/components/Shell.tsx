@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, LogOut, WifiOff, RefreshCw, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NAV } from "@/lib/nav";
 import { FigmaIcon } from "@/components/FigmaIcon";
 import { AppProvider, useApp, type Me, Loading } from "@/components/kit";
@@ -52,11 +52,26 @@ function Frame({ children }: { children: React.ReactNode }) {
   useEffect(() => { setSlim(localStorage.getItem("nav_slim") === "1"); }, []);
   const toggleNav = () => { if (wide) { const v = !slim; setSlim(v); localStorage.setItem("nav_slim", v ? "1" : "0"); } else setNavOpen(true); };
   useEffect(() => { const m = window.matchMedia("(min-width:1100px)"); const f = () => setWide(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  useEvents(["kot"], (_t: string, d: any) => {      // the kitchen finished or called an order: tell the floor and the counter
-    if (!(d?.ready || d?.call) || !(can("floor") || can("pos")) || path.startsWith("/kitchen")) return;
-    toast(d.call ? `Kitchen is calling: ${d.label} is ready` : `${d.label} is ready in the kitchen`);
+  // Tell the floor and the counter when the kitchen finishes or calls an order. It compares the "ready" list
+  // each time, so an alert is shown once whether it arrives by live event or by the timed refresh.
+  const ready = useRef<{ branch: string; keys: Set<string> } | null>(null);
+  const watch = !!branchId && can("kds") && (can("floor") || can("pos")) && !path.startsWith("/kitchen");
+  const checkReady = useCallback(async () => {
+    if (!watch) { ready.current = null; return; }
+    const list = await rpc<any[]>("kds.pass", { branchId }).catch(() => null);
+    if (!list) return;
+    const before = ready.current?.branch === branchId ? ready.current.keys : null;
+    ready.current = { branch: branchId!, keys: new Set(list.map((k) => `${k.id}:${k.call_count ?? 0}`)) };
+    const fresh = before ? list.filter((k) => !before.has(`${k.id}:${k.call_count ?? 0}`)) : [];
+    if (!fresh.length) return;
+    for (const k of fresh) {
+      const label = k.table_name ? `Table ${k.table_name}` : k.token_no ? `Token ${k.token_no}` : "An order";
+      toast(k.call_count ? `Kitchen is calling: ${label} is ready` : `${label} is ready in the kitchen`);
+    }
     try { const c = new AudioContext(); const o = c.createOscillator(); const g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 660; g.gain.setValueAtTime(0.12, c.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.45); o.start(); o.stop(c.currentTime + 0.5); } catch { /* no sound allowed yet */ }
-  });
+  }, [watch, branchId, toast]);
+  useEffect(() => { checkReady(); }, [checkReady]);
+  useEvents(["kot"], checkReady);
   const kiosk = path.startsWith("/kitchen");
   const TOP = ["/dashboard", "/pos", "/floor", "/orders", "/kitchen", "/delivery", "/inventory", "/reports"];
   const tabs = TOP.map((h) => items.find((n) => n.href === h)).filter(Boolean) as typeof items;
