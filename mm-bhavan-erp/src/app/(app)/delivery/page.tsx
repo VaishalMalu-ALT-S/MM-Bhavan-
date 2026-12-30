@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Check, X, Bike, Power, Timer } from "lucide-react";
 import { inr, rpc, useEvents, useLoad, dt } from "@/lib/api";
-import { DataTable, FormDialog, Loading, Seg, Status, useApp, useAct, Pill, Empty, opts } from "@/components/kit";
+import { Confirm, DataTable, FormDialog, Loading, Seg, Status, useApp, useAct, Pill, Empty, opts } from "@/components/kit";
 import { PageHeader } from "@/components/ui";
 
 export default function Delivery() {
@@ -40,7 +40,7 @@ export default function Delivery() {
         <h2 className="t-h3 mb-2">Menu changes waiting to reach the platforms</h2>
         <DataTable rows={d.syncQueue} empty="Nothing waiting. Platform menus are up to date." cols={[{ key: "item", label: "Item" }, { key: "platform", label: "Platform" }, { key: "available", label: "Change", render: (r: any) => (r.available ? "Available" : "Out of stock") }, { key: "requested_at", label: "Requested", render: (r: any) => dt(r.requested_at) }]} />
         {A && <button className="btn mt-3" onClick={() => act(async () => { const r = await rpc("delivery.sync"); if (r.note) throw new Error(r.note); }, "Menu changes pushed to the platforms")}>Push changes now</button>}</>}
-      {tab === "zones" && <>{A && <button className="btn btn-primary mb-3" onClick={() => setDlg({ k: "zone" })}>Add zone</button>}<DataTable rows={d.zones} empty="No delivery zones." cols={[{ key: "name", label: "Zone" }, { key: "max_km", label: "Up to km", right: true }, { key: "charge", label: "Charge", right: true, render: (r: any) => inr(r.charge) }]} /></>}
+      {tab === "zones" && <>{A && <button className="btn btn-primary mb-3" onClick={() => setDlg({ k: "zone" })}>Add zone</button>}<DataTable rows={d.zones} empty="No delivery zones." cols={[{ key: "name", label: "Zone" }, { key: "max_km", label: "Up to km", right: true }, { key: "charge", label: "Charge", right: true, render: (r: any) => inr(r.charge) }]} actions={A ? [{ label: "Edit", onClick: (r: any) => setDlg({ k: "zone", z: r }) }, { label: "Remove", danger: true, onClick: (r: any) => setDlg({ k: "zoneDel", z: r }) }] : undefined} /></>}
       {tab === "issues" && <DataTable rows={d.issues} empty="No issues logged." cols={[{ key: "at", label: "When", render: (r: any) => dt(r.at) }, { key: "ext_ref", label: "Order" }, { key: "kind", label: "Issue" }, { key: "detail", label: "Detail" }]} />}
       {tab === "reports" && (rep.data ? <DataTable rows={rep.data.byPlatform} empty="No delivery orders in the last 30 days." cols={[{ key: "channel", label: "Platform" }, { key: "orders", label: "Orders", right: true }, { key: "value", label: "Value", right: true, render: (r: any) => inr(r.value) }, { key: "cancelled", label: "Rejected or cancelled", right: true }, { key: "avg_accept_secs", label: "Average accept (s)", right: true }]} /> : <Loading />)}
 
@@ -50,7 +50,8 @@ export default function Delivery() {
       {dlg?.k === "rider" && <FormDialog title="Assign rider" onClose={() => setDlg(null)} fields={[{ key: "riderId", label: "Rider", type: "select", required: true, options: d.riders.map((r: any) => ({ v: r.id, l: r.name })) }]} onSubmit={async (v) => { await rpc("delivery.rider", { orderId: dlg.o.id, riderId: v.riderId }); await b.reload(); }} />}
       {dlg?.k === "delivered" && <FormDialog title="Delivered" submit="Mark delivered" onClose={() => setDlg(null)} fields={[{ key: "cash", label: "Cash collected from the customer", type: "number", min: 0, required: true, hint: "Enter 0 if the customer paid online." }]} initial={{ cash: dlg.o.total }} onSubmit={async (v) => { await rpc("delivery.status", { orderId: dlg.o.id, status: "delivered", cashCollected: v.cash }); await b.reload(); }} />}
       {dlg?.k === "issue" && <FormDialog title="Log an issue" onClose={() => setDlg(null)} fields={[{ key: "kind", label: "Issue", type: "select", required: true, options: ["Missing item", "Wrong item", "Late pickup", "Quality complaint", "Rider issue"].map((x) => ({ v: x, l: x })) }, { key: "detail", label: "Details", type: "textarea" }]} onSubmit={async (v) => { await rpc("delivery.issue", { branchId, orderId: dlg.o.id, ...v }); await b.reload(); }} />}
-      {dlg?.k === "zone" && <FormDialog title="Add delivery zone" onClose={() => setDlg(null)} fields={[{ key: "name", label: "Zone name", required: true }, { key: "charge", label: "Charge", type: "number", min: 0, required: true, half: true }, { key: "maxKm", label: "Up to km", type: "number", min: 0, half: true }]} onSubmit={async (v) => { await rpc("delivery.zone", { branchId, ...v }); await b.reload(); }} />}
+      {dlg?.k === "zone" && <FormDialog title={dlg.z ? `Edit ${dlg.z.name}` : "Add delivery zone"} initial={dlg.z ? { name: dlg.z.name, charge: dlg.z.charge, maxKm: dlg.z.max_km } : {}} onClose={() => setDlg(null)} fields={[{ key: "name", label: "Zone name", required: true }, { key: "charge", label: "Charge", type: "number", min: 0, required: true, half: true }, { key: "maxKm", label: "Up to km", type: "number", min: 0, half: true }]} onSubmit={async (v) => { await rpc("delivery.zone", { branchId, id: dlg.z?.id, ...v }); await b.reload(); }} />}
+      {dlg?.k === "zoneDel" && <Confirm title={`Remove ${dlg.z.name}?`} text="Customers will no longer be able to pick this zone. Past orders keep their delivery charge." ok="Remove zone" danger onClose={() => setDlg(null)} onYes={async () => { await rpc("delivery.zoneDelete", { id: dlg.z.id }); await b.reload(); }} />}
     </>
   );
 }

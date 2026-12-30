@@ -38,3 +38,4 @@ Bills, refunds, credit notes, payments and audit rows are kept 8 years. Customer
 `004_layout.sql` adds table positions and area heights for the floor layout editor. Run it after `003_seating.sql`.
 `005_waitlist.sql` adds the walk-in waiting list. Run it after `004_layout.sql`.
 `006_notify.sql` adds guest messages (`notifications`) and the per-branch message setting. Run it after `005_waitlist.sql`.
+`007_crud.sql` lets a wrong expense be voided with a reason instead of erased. Run it after `006_notify.sql`.

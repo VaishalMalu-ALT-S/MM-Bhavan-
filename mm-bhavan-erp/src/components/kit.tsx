@@ -95,6 +95,7 @@ export function Busy({ children, busy, className = "btn btn-primary", ...p }: { 
   return <button className={className} {...p} disabled={busy || p.disabled}>{busy && <Loader2 size={15} className="animate-spin" />}{children}</button>;
 }
 export function Loading({ error, retry }: { error?: string | null; retry?: () => void }) {
+  if (error && /^Your role cannot/.test(error)) return <div className="card p-8 text-center"><p className="font-semibold">You do not have access to this screen.</p><p className="t-small mt-1">Ask the owner or a manager to give your role access.</p></div>;
   if (error) return <div className="card p-6 text-center"><p style={{ color: "var(--danger)" }} className="font-semibold">{error}</p>{retry && <button className="btn mt-3" onClick={retry}>Try again</button>}</div>;
   return <div className="p-10 text-center t-small"><Loader2 className="animate-spin inline mr-2" size={16} />Loading</div>;
 }
@@ -119,7 +120,8 @@ export function Status({ v }: { v: string }) { return <Pill tone={STATUS_TONE[v]
 
 // ------------------------------------------------------------------ data table
 export type Col<R> = { key: string; label: string; render?: (r: R) => ReactNode; right?: boolean; sort?: (r: R) => number | string };
-export function DataTable<R extends Record<string, any>>({ cols, rows, empty = "Nothing here yet.", onRow, dense }: { cols: Col<R>[]; rows: R[]; empty?: string; onRow?: (r: R) => void; dense?: boolean }) {
+export type RowAction<R> = { label: string; onClick: (r: R) => void; danger?: boolean; show?: (r: R) => boolean };
+export function DataTable<R extends Record<string, any>>({ cols, rows, empty = "Nothing here yet.", onRow, dense, actions }: { cols: Col<R>[]; rows: R[]; empty?: string; onRow?: (r: R) => void; dense?: boolean; actions?: RowAction<R>[] }) {
   const [sort, setSort] = useState<{ k: string; dir: 1 | -1 } | null>(null);
   const sorted = useMemo(() => {
     if (!sort) return rows; const c = cols.find((x) => x.key === sort.k); const f = c?.sort ?? ((r: R) => r[sort.k]);
@@ -128,10 +130,10 @@ export function DataTable<R extends Record<string, any>>({ cols, rows, empty = "
   return (
     <div className="card p-2 overflow-x-auto">
       <table className="tbl">
-        <thead><tr>{cols.map((c) => <th key={c.key} scope="col" className={c.right ? "!text-right" : ""}><button className="font-bold" onClick={() => setSort((s) => (s?.k === c.key ? { k: c.key, dir: (s.dir * -1) as 1 | -1 } : { k: c.key, dir: 1 }))}>{c.label}{sort?.k === c.key ? (sort.dir === 1 ? " \u2191" : " \u2193") : ""}</button></th>)}</tr></thead>
+        <thead><tr>{cols.map((c) => <th key={c.key} scope="col" className={c.right ? "!text-right" : ""}><button className="font-bold" onClick={() => setSort((s) => (s?.k === c.key ? { k: c.key, dir: (s.dir * -1) as 1 | -1 } : { k: c.key, dir: 1 }))}>{c.label}{sort?.k === c.key ? (sort.dir === 1 ? " \u2191" : " \u2193") : ""}</button></th>)}{actions && <th scope="col" className="!text-right"><span className="sr-only">Actions</span></th>}</tr></thead>
         <tbody>
-          {!sorted.length && <tr><td colSpan={cols.length}><Empty text={empty} /></td></tr>}
-          {sorted.map((r, i) => <tr key={r.id ?? i} onClick={onRow ? () => onRow(r) : undefined} style={onRow ? { cursor: "pointer" } : undefined}>{cols.map((c, j) => <td key={c.key} className={`${c.right ? "text-right num" : ""} ${j === 0 ? "font-bold" : ""} ${dense ? "!py-2" : ""}`}>{c.render ? c.render(r) : r[c.key] ?? ""}</td>)}</tr>)}
+          {!sorted.length && <tr><td colSpan={cols.length + (actions ? 1 : 0)}><Empty text={empty} /></td></tr>}
+          {sorted.map((r, i) => <tr key={r.id ?? i} onClick={onRow ? () => onRow(r) : undefined} style={onRow ? { cursor: "pointer" } : undefined}>{cols.map((c, j) => <td key={c.key} className={`${c.right ? "text-right num" : ""} ${j === 0 ? "font-bold" : ""} ${dense ? "!py-2" : ""}`}>{c.render ? c.render(r) : r[c.key] ?? ""}</td>)}{actions && <td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}><span className="inline-flex gap-1.5">{actions.filter((a) => !a.show || a.show(r)).map((a) => <button key={a.label} className="btn !py-1 !px-2.5 !text-[12.5px]" style={a.danger ? { color: "var(--danger)" } : undefined} onClick={() => a.onClick(r)}>{a.label}</button>)}</span></td>}</tr>)}
         </tbody>
       </table>
     </div>

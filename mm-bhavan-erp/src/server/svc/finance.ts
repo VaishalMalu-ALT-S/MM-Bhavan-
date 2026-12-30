@@ -26,7 +26,7 @@ export async function addExpense(db: Db, s: Session, a: { branchId: string; cate
 export async function expenses(db: Db, s: Session, f: { month?: string; branchId?: string }) {
   perm(s, "finance", "V");
   const { from, to } = range(f.month ?? monthOf(new Date()));
-  return db.query("select e.*, b.name branch from expenses e join branches b on b.id=e.branch_id where e.branch_id = any($1::uuid[]) and e.spent_on between $2 and $3 order by e.spent_on desc", [scopeBranches(s, f.branchId), from, to]);
+  return db.query("select e.*, b.name branch from expenses e join branches b on b.id=e.branch_id where e.branch_id = any($1::uuid[]) and e.spent_on between $2 and $3 and e.voided_at is null order by e.spent_on desc", [scopeBranches(s, f.branchId), from, to]);
 }
 export async function payablesDue(db: Db, s: Session) {
   perm(s, "finance", "V");
@@ -81,7 +81,7 @@ export async function branchPnl(db: Db, s: Session, f: { month: string; branchId
   const rows = await db.query(`select br.id, br.name,
      coalesce((select sum(o.taxable) from orders o where o.branch_id=br.id and o.business_date between $2 and $3 and o.status in ('paid','refunded')),0)::float net_sales,
      coalesce((select sum(oi.unit_cost*oi.qty) from order_items oi join orders o on o.id=oi.order_id where o.branch_id=br.id and o.business_date between $2 and $3 and o.status in ('paid','refunded') and not oi.cancelled),0)::float cogs,
-     coalesce((select sum(e.amount) from expenses e where e.branch_id=br.id and e.spent_on between $2 and $3),0)::float expenses
+     coalesce((select sum(e.amount) from expenses e where e.branch_id=br.id and e.voided_at is null and e.spent_on between $2 and $3),0)::float expenses
      from branches br where br.id = any($1::uuid[]) order by br.name`, [b, from, to]);
   return rows.map((r) => ({ ...r, grossProfit: r2(r.net_sales - r.cogs), profit: r2(r.net_sales - r.cogs - r.expenses), foodCostPct: r.net_sales ? r2((r.cogs / r.net_sales) * 100) : 0 }));
 }
@@ -282,10 +282,35 @@ export async function setPlatform(db: Db, s: Session, a: { branchId: string; pla
   await audit(db, s, { action: "platform_setting", branchId: a.branchId, entity: "platform", entityId: a.platform, next: a });
   return { ok: true };
 }
-export async function saveZone(db: Db, s: Session, a: { branchId: string; name: string; charge: number; maxKm?: number }) {
+export async function saveZone(db: Db, s: Session, a: { id?: string; branchId: string; name: string; charge: number; maxKm?: number }) {
   perm(s, "delivery", "A", a.branchId);
   need(a.name?.trim() && a.charge >= 0, "Enter a zone name and a charge");
-  await db.query("insert into delivery_zones(tenant_id,branch_id,name,charge,max_km) values($1,$2,$3,$4,$5)", [s.tenantId, a.branchId, a.name.trim(), a.charge, a.maxKm ?? null]);
+  need(a.maxKm == null || a.maxKm >= 0, "Distance cannot be negative");
+  if (a.id) {
+    const z = await q1(db, "select * from delivery_zones where id=$1 and tenant_id=$2", [a.id, s.tenantId]); if (!z) throw notFound("Zone not found");
+    perm(s, "delivery", "A", z.branch_id);
+    await db.query("update delivery_zones set name=$2, charge=$3, max_km=$4 where id=$1", [a.id, a.name.trim(), a.charge, a.maxKm ?? null]);
+    await audit(db, s, { action: "zone_edit", branchId: z.branch_id, entity: "delivery_zone", entityId: a.id, old: { name: z.name, charge: z.charge }, next: { name: a.name, charge: a.charge } });
+    return { id: a.id };
+  }
+  const r = await db.query("insert into delivery_zones(tenant_id,branch_id,name,charge,max_km) values($1,$2,$3,$4,$5) returning id", [s.tenantId, a.branchId, a.name.trim(), a.charge, a.maxKm ?? null]);
+  return { id: r[0].id };
+}
+export async function deleteZone(db: Db, s: Session, id: string) {
+  const z = await q1(db, "select * from delivery_zones where id=$1 and tenant_id=$2", [id, s.tenantId]); if (!z) throw notFound("Zone not found");
+  perm(s, "delivery", "A", z.branch_id);
+  await db.query("delete from delivery_zones where id=$1", [id]);
+  await audit(db, s, { action: "zone_delete", branchId: z.branch_id, entity: "delivery_zone", entityId: id, old: { name: z.name } });
+  return { ok: true };
+}
+/** A wrong expense is voided, not erased. A closed month stays closed. */
+export async function voidExpense(db: Db, s: Session, id: string, reason: string) {
+  const e = await q1(db, "select * from expenses where id=$1 and tenant_id=$2", [id, s.tenantId]); if (!e) throw notFound("Expense not found");
+  perm(s, "finance", "E", e.branch_id); need(reason?.trim(), "Give a reason", "reason_required");
+  need(!e.voided_at, "This expense is already voided", "already_void");
+  await assertOpenMonth(db, s.tenantId, String(e.spent_on).slice(0, 10));
+  await db.query("update expenses set voided_at=now(), void_reason=$2, voided_by=$3 where id=$1", [id, reason.trim(), s.userId]);
+  await audit(db, s, { action: "expense_void", branchId: e.branch_id, entity: "expense", entityId: id, reason: reason.trim(), old: { amount: e.amount, category: e.category } });
   return { ok: true };
 }
 export async function assignRider(db: Db, s: Session, orderId: string, riderId: string) {

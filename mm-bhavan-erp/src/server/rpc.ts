@@ -9,6 +9,7 @@ import * as seating from "./svc/seating.ts";
 import * as layout from "./svc/layout.ts";
 import * as waitlist from "./svc/waitlist.ts";
 import * as notify from "./svc/notify.ts";
+import * as crud from "./svc/crud.ts";
 import * as crm from "./svc/crm.ts";
 import * as menu from "./svc/menu.ts";
 import * as purchase from "./svc/purchase.ts";
@@ -215,6 +216,11 @@ export const actions: Record<string, H> = {
   "delivery.progress": (db, s, b) => finance.aggregatorProgress(db, s, b.orderId, b.status),
   "delivery.platform": (db, s, b) => finance.setPlatform(db, s, b),
   "delivery.zone": (db, s, b) => finance.saveZone(db, s, b),
+  "delivery.zoneDelete": (db, s, b) => finance.deleteZone(db, s, b.id),
+  "finance.voidExpense": (db, s, b) => finance.voidExpense(db, s, b.id, b.reason),
+  "purchase.setVendorActive": (db, s, b) => crud.setVendorActive(db, s, b.id, b.active),
+  "collections.setCreditActive": (db, s, b) => crud.setCreditActive(db, s, b.id, b.active),
+  "inventory.deleteMaterial": (db, s, b) => crud.deleteMaterial(db, s, b.id),
   "delivery.rider": (db, s, b) => finance.assignRider(db, s, b.orderId, b.riderId),
   "delivery.status": (db, s, b) => finance.deliveryStatus(db, s, b.orderId, b.status, b.cashCollected),
   "delivery.settleCash": (db, s, b) => finance.settleRiderCash(db, s, b.orderId),
