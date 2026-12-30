@@ -13,13 +13,13 @@ const ST = [["", "All status"], ["placed", "Placed"], ["in_kitchen", "In kitchen
 export default function Orders() {
   const { branchId, can } = useApp();
   const [f, setF] = useState({ channel: "", status: "", from: todayIst(), to: todayIst(), q: "" }); const [view, setView] = useState<"all" | "held" | "advance">("all");
-  const [pick, setPick] = useState<string | null>(null); const [layout, setLayout] = useState<"cards" | "table">("cards");
+  const [pick, setPick] = useState<string | null>(null); const [pickDlg, setPickDlg] = useState<"cancel" | null>(null); const [layout, setLayout] = useState<"cards" | "table">("cards");
   const body = { branchId, channel: f.channel || undefined, status: f.status || undefined, from: f.from, to: f.to, q: f.q || undefined, heldOnly: view === "held" || undefined, advanceOnly: view === "advance" || undefined };
   const { data, loading, error, reload } = useLoad<any[]>(branchId ? "order.list" : null, body, [branchId, f, view]);
   useEvents(["order", "kot"], reload);
   return (
     <>
-      <PageHeader title="Orders" sub="Every order with its full timeline. Status only moves forward." />
+      <PageHeader title="Recent orders" sub="Every order with its full timeline. Status only moves forward." actions={can("pos", "E") && <Link href="/pos" className="btn btn-primary">+ New order</Link>} />
       <Seg value={view} onChange={setView} options={[{ id: "all", label: "All orders" }, { id: "held", label: "Held" }, { id: "advance", label: "Advance orders" }]} />
       <div className="flex flex-wrap gap-2 mb-4">
         <div className="relative"><Search size={14} className="absolute left-3 top-3.5 text-ink3" /><input className="field !pl-8 !w-56" placeholder="Bill number or phone" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} aria-label="Search orders" /></div>
@@ -29,18 +29,18 @@ export default function Orders() {
       </div>
       <div className="flex justify-end -mt-1 mb-3"><div className="inline-flex rounded-full bg-[#F1F4F2] p-1 text-[13px] font-semibold" role="group" aria-label="Layout">{(["cards", "table"] as const).map((v) => <button key={v} aria-pressed={layout === v} className={`px-3.5 py-1.5 rounded-full ${layout === v ? "bg-white shadow-sm" : "text-ink2"}`} onClick={() => setLayout(v)}>{v === "cards" ? "Cards" : "Table"}</button>)}</div></div>
       {loading ? <Loading /> : !data ? <Loading error={error} retry={reload} /> : layout === "cards" ? (!data.length ? <div className="card p-8 text-center text-ink2">No orders match these filters.</div> :
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{data.map((r: any) => <OrderCard key={r.id} r={r} onOpen={() => setPick(r.id)} canBill={can("pos", "E")} />)}</div>) : <DataTable rows={data} onRow={(r) => setPick(r.id)} empty="No orders match these filters." cols={[
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{data.map((r: any) => <OrderCard key={r.id} r={r} onOpen={() => { setPickDlg(null); setPick(r.id); }} onCancel={() => { setPickDlg("cancel"); setPick(r.id); }} canBill={can("pos", "E")} canCancel={can("orders", "E")} />)}</div>) : <DataTable rows={data} onRow={(r) => setPick(r.id)} empty="No orders match these filters." cols={[
         { key: "bill_no", label: "Bill", render: (r: any) => r.bill_no ?? (r.token_no ? `Token ${r.token_no}` : "Not billed") }, { key: "created_at", label: "Time", render: (r: any) => dt(r.created_at) },
         { key: "channel", label: "Channel", render: (r: any) => String(r.channel).replace(/_/g, " ") }, { key: "table_name", label: "Table" }, { key: "status", label: "Status", render: (r: any) => <span className="flex gap-1"><Status v={r.status} />{r.held && <Pill tone="warning">held</Pill>}{r.is_advance && <Pill tone="accent">advance</Pill>}</span> },
         { key: "modes", label: "Paid by" }, { key: "customer", label: "Customer", render: (r: any) => r.customer ?? r.phone ?? "" }, { key: "total", label: "Total", right: true, render: (r: any) => inr(r.total, 2) }]} />}
-      {pick && <Detail id={pick} onClose={() => setPick(null)} onChange={reload} />}
+      {pick && <Detail id={pick} initialDlg={pickDlg} onClose={() => { setPick(null); setPickDlg(null); }} onChange={reload} />}
     </>
   );
 }
 
 const CH_TAG: Record<string, [string, string, string]> = { dine_in: ["Dine in", "#E5EEF8", "#1F5FA8"], takeaway: ["Takeaway", "#EFE6F7", "#6B3FA0"], own_delivery: ["Delivery", "#FFF1D6", "#986F2A"], swiggy: ["Swiggy", "#FDE8DC", "#B4531C"], zomato: ["Zomato", "#FBE3E6", "#B3261E"] };
 const ST_TAG: Record<string, [string, string, string]> = { paid: ["Paid", "#E3F3EA", "#1B7A4B"], served: ["Ready to bill", "#E3F3EA", "#1B7A4B"], ready: ["Ready to serve", "#E3F3EA", "#1B7A4B"], in_kitchen: ["In the kitchen", "#FFF1D6", "#986F2A"], placed: ["Placed", "#E5EEF8", "#1F5FA8"], billed: ["Bill printed", "#E5EEF8", "#1F5FA8"], cancelled: ["Cancelled", "#FBE6E4", "#B3261E"], refunded: ["Refunded", "#F2EDE0", "#7A6A3A"] };
-function OrderCard({ r, onOpen, canBill }: { r: any; onOpen: () => void; canBill: boolean }) {
+function OrderCard({ r, onOpen, onCancel, canBill, canCancel }: { r: any; onOpen: () => void; onCancel: () => void; canBill: boolean; canCancel: boolean }) {
   const ch = CH_TAG[r.channel] ?? [String(r.channel).replace(/_/g, " "), "#EEF1EF", "#3E4C45"], st = ST_TAG[r.status] ?? [String(r.status).replace(/_/g, " "), "#EEF1EF", "#3E4C45"];
   const open = !["paid", "cancelled", "refunded"].includes(r.status);
   const M = ({ k, v }: { k: string; v: string }) => <div className="min-w-0"><div className="t-small">{k}</div><div className="text-[13.5px] font-semibold truncate" title={v}>{v}</div></div>;
@@ -53,15 +53,18 @@ function OrderCard({ r, onOpen, canBill }: { r: any; onOpen: () => void; canBill
       <M k="Staff" v={r.cashier ?? "-"} /><M k={r.modes ? "Paid by" : "Total"} v={r.modes ? `${r.modes}, ${inr(r.total, 2)}` : inr(r.total, 2)} />
     </div>
     {r.item_names && <p className="t-small mt-3 line-clamp-2" title={r.item_names}>{r.item_names}</p>}
-    <div className="mt-auto pt-4 grid gap-2"><button className="btn btn-primary justify-center" onClick={onOpen}>View order detail</button>
-      {open && canBill && <Link className="btn justify-center" href={`/pos?order=${r.id}`}>Open in billing</Link>}</div>
+    <div className="mt-auto pt-4 grid gap-2"><button className={`btn justify-center ${open ? "btn-primary" : ""}`} onClick={onOpen}>View order detail<span aria-hidden="true"> &rsaquo;</span></button>
+      <div className="grid grid-cols-2 gap-2">
+        <button className="btn justify-center" disabled={!open || !canCancel} title={open ? "" : "This order is closed"} onClick={onCancel}>Cancel order</button>
+        {open && canBill ? <Link className="btn btn-primary justify-center" href={`/pos?order=${r.id}`}>Complete order</Link> : <button className="btn justify-center" disabled>Complete order</button>}
+      </div></div>
   </article>;
 }
 
-function Detail({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => void }) {
+function Detail({ id, onClose, onChange, initialDlg }: { id: string; onClose: () => void; onChange: () => void; initialDlg?: "cancel" | null }) {
   const { can, guarded, toast, me, branch } = useApp();
   const d = useLoad<any>("order.get", { orderId: id }, [id]); const { run } = useAct();
-  const [dlg, setDlg] = useState<null | "reprint" | "cancel" | "refund" | "back" | "advance" | "upi">(null);
+  const [dlg, setDlg] = useState<null | "reprint" | "cancel" | "refund" | "back" | "advance" | "upi">(initialDlg ?? null);
   if (!d.data) return <Modal title="Order" onClose={onClose}><Loading error={d.error} /></Modal>;
   const { order: o, items, payments, events, kots } = d.data;
   const closed = ["paid", "cancelled", "refunded"].includes(o.status);
