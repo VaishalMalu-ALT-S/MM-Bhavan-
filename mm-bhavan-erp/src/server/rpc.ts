@@ -47,7 +47,8 @@ export const actions: Record<string, H> = {
     perm(s, "orders", "V");
     const br = (await import("./core.ts")).scopeBranches(s, b.branchId);
     return db.query(`select o.id, o.bill_no, o.token_no, o.channel, o.status, o.held, o.total::float, o.created_at, o.is_advance, o.due_at, o.advance_paid::float, t.name table_name, u.name cashier, c.phone, c.name customer,
-      (select string_agg(distinct p.mode, ', ') from payments p where p.order_id=o.id and p.status='confirmed') modes
+      (select string_agg(distinct p.mode, ', ') from payments p where p.order_id=o.id and p.status='confirmed') modes,
+      (select coalesce(sum(i.qty),0)::int from order_items i where i.order_id=o.id and not i.cancelled) item_count, (select string_agg(i.name, ', ' order by i.name) from order_items i where i.order_id=o.id and not i.cancelled) item_names
       from orders o left join dining_tables t on t.id=o.table_id left join users u on u.id=o.cashier_id left join customers c on c.id=o.customer_id
       where o.branch_id = any($1::uuid[]) and ($2::text is null or o.channel=$2) and ($3::text is null or o.status=$3) and ($4::date is null or o.business_date >= $4) and ($5::date is null or o.business_date <= $5)
         and ($6::uuid is null or o.cashier_id=$6) and ($7::text is null or exists (select 1 from payments p where p.order_id=o.id and p.mode=$7))
