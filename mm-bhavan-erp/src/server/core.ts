@@ -22,7 +22,7 @@ export const DEFAULT_MATRIX: Record<string, Record<Module, Level>> = {
   platform_admin:      row("V,,,,,,,,,,,,,,,F,F,F"),
   head_office:         row("F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F"),
   franchise_owner:     row("V,V,V,V,V,V,V,V,V,V,V,A,V,V,V,E,V,V"),
-  branch_manager:      row("V,A,A,A,A,A,E,A,V,E,A,A,V,,V,V,V,"),
+  branch_manager:      row("V,A,A,A,A,A,E,A,E,E,A,A,V,,V,V,V,"),
   cashier:             row(",E,E,E,E,E,E,E,,,,,,,,,,"),
   captain:             row(",E,E,E,,,V,,,,,,,,,,,"),
   kitchen:             row(",,,V,,V,,,E,V,V,,E,,,,,"),
